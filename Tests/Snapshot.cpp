@@ -1,0 +1,103 @@
+// Captures d'ecran de l'interface (test de developpement, sous Xvfb)
+#include <juce_gui_basics/juce_gui_basics.h>
+#include "PluginProcessor.h"
+#include "UI/PluginEditor.h"
+
+using namespace mcr7;
+
+static ui::PanelButton* findButton (juce::Component& root, const juce::String& label)
+{
+    for (auto* c : root.getChildren())
+    {
+        if (auto* b = dynamic_cast<ui::PanelButton*> (c))
+            if (b->label == label) return b;
+        if (auto* r = findButton (*c, label)) return r;
+    }
+    return nullptr;
+}
+
+static std::vector<ui::Pad*> findPads (juce::Component& root)
+{
+    std::vector<ui::Pad*> v;
+    std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
+    {
+        for (auto* ch : c.getChildren())
+        {
+            if (auto* p = dynamic_cast<ui::Pad*> (ch)) v.push_back (p);
+            walk (*ch);
+        }
+    };
+    walk (root);
+    return v;
+}
+
+static void click (juce::Component& ed, const juce::String& label)
+{
+    if (auto* b = findButton (ed, label)) b->onClick ({});
+    else std::printf ("bouton introuvable : %s\n", label.toRawUTF8());
+}
+
+static void snap (juce::AudioProcessorEditor& ed, const juce::String& name)
+{
+    // laisse passer quelques rafraichissements
+    for (int i = 0; i < 6; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+    auto img = ed.createComponentSnapshot (ed.getLocalBounds());
+    juce::File f ("/tmp/snap_" + name + ".png");
+    f.deleteFile();
+    juce::FileOutputStream out (f);
+    juce::PNGImageFormat png;
+    png.writeImageToStream (img, out);
+    std::printf ("capture %s\n", f.getFullPathName().toRawUTF8());
+}
+
+int main()
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    MCR7Processor proc;
+    proc.prepareToPlay (48000.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+    ed->setVisible (true);
+
+    auto pads = findPads (*ed);
+    std::printf ("pads=%d\n", (int) pads.size());
+
+    snap (*ed, "1_home");
+
+    // SEQ sur la batterie : kick sur 1 5 9 13
+    click (*ed, "SEQ");
+    for (int s : { 0, 4, 8, 12 }) pads[(size_t) s]->onPress (s, {});
+    // render audio un peu pour avancer
+    juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+    UiEvent play; play.kind = UiEvent::Play; proc.getEngine().push (play);
+    for (int i = 0; i < 40; ++i) proc.processBlock (buf, midi);
+    snap (*ed, "2_seq_drum");
+
+    // SHIFT + SOUND : KIT EDIT
+    click (*ed, "SHIFT"); click (*ed, "SOUND");
+    snap (*ed, "3_kit_edit");
+    click (*ed, "EXIT");
+
+    // piste 2 (TONE), SHIFT + SOUND : TONE EDIT
+    click (*ed, "TRACK 2");
+    click (*ed, "SHIFT"); click (*ed, "SOUND");
+    snap (*ed, "4_tone_edit");
+    click (*ed, "EXIT");
+
+    // NOTE mode sur la piste 2
+    click (*ed, "NOTE");
+    click (*ed, "FILTER");
+    snap (*ed, "5_note_tone");
+
+    // SEQ + STEP EDIT
+    click (*ed, "SEQ");
+    pads[2]->onPress (2, {});
+    click (*ed, "SHIFT"); pads[2]->onPress (2, {});
+    snap (*ed, "6_step_edit");
+    click (*ed, "EXIT");
+
+    // CLIP
+    click (*ed, "CLIP");
+    snap (*ed, "7_clip");
+    ed.reset();
+    return 0;
+}

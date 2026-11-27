@@ -1,0 +1,23 @@
+MCR7 - ANKS Labs - groovebox 4 pistes
+=====================================
+
+PLUGIN (Ableton Live)
+1. Copie le dossier MCR7.vst3 dans :
+   C:\Program Files\Common Files\VST3
+2. Ableton : Preferences > Plug-ins > active "Utiliser le dossier systeme VST3" > Rescanner.
+3. Le MCR7 est dans Plug-ins > ANKS Labs. Glisse-le sur une piste MIDI.
+
+APPLICATION AUTONOME
+Double-clique sur MCR7.exe. Carte son : Options > Audio/MIDI Settings.
+Si Windows affiche "Windows a protege votre ordinateur" :
+Informations complementaires > Executer quand meme.
+
+AIDE RAPIDE
+- PLAY (ou espace) : lecture / arret
+- SEQ : programmer au pas, NOTE : jouer, CLIP : changer de clip
+- SHIFT puis un bouton : son menu (ecrit en couleur a cote du bouton)
+- Piste DRUM : glisse un fichier WAV sur un pad pour le charger
+- SHIFT + TEMPO : enregistrer le projet
+
+Mode d'emploi complet et nouvelles versions :
+la page GitHub du projet (bouton Telecharger).

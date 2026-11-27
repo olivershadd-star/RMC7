@@ -1,0 +1,148 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "PluginProcessor.h"
+#include "Display.h"
+#include "Panel.h"
+#include "LookAndFeel.h"
+
+namespace mcr7::ui
+{
+    // Facade du MCR7. La logique suit celle du MC-101 :
+    //   un bouton seul choisit ce que font les C1-C4 ou les pads,
+    //   SHIFT + ce bouton ouvre son menu.
+    class MCR7Editor : public juce::AudioProcessorEditor,
+                       public juce::FileDragAndDropTarget,
+                       private juce::Timer
+    {
+    public:
+        explicit MCR7Editor (MCR7Processor&);
+        ~MCR7Editor() override;
+
+        void paint (juce::Graphics&) override;
+        void resized() override;
+
+        bool isInterestedInFileDrag (const juce::StringArray& files) override;
+        void filesDropped (const juce::StringArray& files, int x, int y) override;
+
+        bool keyPressed (const juce::KeyPress&) override;
+
+    private:
+        enum class PadMode { Clip, Seq, Note };
+        enum class Bank { Sound, Filter, Mod, Fx };
+
+        // Liaison d'un potentiometre C1-C4 a un parametre
+        struct KnobBinding
+        {
+            juce::String name;
+            int min = 0, max = 127;
+            std::function<int()> get;
+            std::function<void (int)> set;
+            std::function<juce::String (int)> format;
+            bool valid() const { return (bool) get; }
+        };
+
+        void timerCallback() override;
+        void buildPanel();
+        void layoutPanel();
+
+        // etat
+        int  selTrack() const;
+        bool isDrum (int track) const;
+        Track& track (int t) { return project.tracks[(size_t) t]; }
+        Clip& currentClip (int t) { return track (t).clips[(size_t) track (t).currentClip.load()]; }
+        int  selInst() const;
+        bool consumeShift (const juce::ModifierKeys& mods);
+        int  clipLength (int t);
+        int  numPages (int t);
+
+        // actions des boutons
+        void selectTrack (int t);
+        void setPadMode (PadMode m);
+        void setBank (Bank b);
+        void onPadPress (int pad, const juce::ModifierKeys& mods);
+        void onPadRelease (int pad);
+        void onValueTurn (int delta, bool fast);
+        void onValueEnter();
+        void exitPressed (bool shift);
+        int  padToNote (int pad) const;
+
+        // potentiometres
+        void bindKnobs();
+        KnobBinding makeToneKnob (int param, const juce::String& name);
+        KnobBinding makeMixKnob (int param, const juce::String& name);
+        KnobBinding makeDrumKnob (int param, const juce::String& name);
+        void refreshKnobs();
+        void refreshPads();
+        void refreshHome();
+        void refreshButtons();
+
+        // menus
+        void openMenu (std::unique_ptr<Menu> m, std::function<void()> reopen);
+        void closeMenu();
+        void openToneEdit();
+        void openKitEdit();
+        void openTrackSetting (int t);
+        void openClipEdit();
+        void openFxEdit();
+        void openProjectMenu();
+        void openTempo();
+        void openNoteSetting();
+        void openRecSetting();
+        void openCopyMenu();
+        void openUtility();
+        void comingSoon (const juce::String& what, const juce::String& version);
+
+        // fichiers
+        void chooseSample (int t, int inst);
+        void saveProjectAs();
+        void loadProject();
+        void loadProjectFile (const juce::File& f);
+        void renameProject();
+        void tapTempo();
+
+        MCR7Processor& proc;
+        Project& project;
+        MachineEngine& engine;
+        LookAndFeel lnf;
+
+        juce::Component content;   // facade a taille fixe, mise a l'echelle
+        static constexpr int kW = 1100, kH = 660;
+
+        Display display;
+        ValueDial valueDial;
+        PanelButton btnExit { "EXIT", "TAP" }, btnShift { "SHIFT" };
+        std::array<Knob, 4> cKnobs;
+        PanelButton btnSound { "SOUND", "EDIT" }, btnFilter { "FILTER", "UTILITY" },
+                    btnMod { "MOD", "MOTION" }, btnFx { "FX", "COPY" };
+        Knob fxPrm, fxDepth;
+        PanelButton btnMfx { "MULTI FX", "FX EDIT" };
+        std::array<juce::Slider, kNumTracks> faders;
+        std::array<std::unique_ptr<PanelButton>, kNumTracks> trackSel;
+        PanelButton btnMeasPrev { "<", "MEAS" }, btnMeasNext { ">" };
+        PanelButton btnProject { "PROJECT", "CLEAR" }, btnTempo { "TEMPO", "WRITE" };
+        PanelButton btnRec { "REC", "SET" }, btnPlay { "PLAY" };
+        PanelButton btnClip { "CLIP", "EDIT" }, btnSeq { "SEQ", "F/L" },
+                    btnNote { "NOTE", "SET" }, btnScatter { "SCATTER", "EDIT" };
+        std::array<std::unique_ptr<Pad>, kNumPads> pads;
+
+        std::unique_ptr<Menu> menu;
+        std::function<void()> menuReopen;
+        std::unique_ptr<juce::FileChooser> chooser;
+
+        std::array<KnobBinding, 4> knobBindings;
+        bool shiftLatched = false;
+        PadMode padMode = PadMode::Clip;
+        Bank bank = Bank::Sound;
+        int page = 0;
+        int stepSel = -1;           // pas en cours d'edition (STEP EDIT)
+        bool clearLatch = false;
+        bool copyPending = false;
+        int copyTrack = 0, copyClip = 0;
+        std::array<int, kNumPads> heldNotes {};
+        std::array<bool, kNumPads> padHeld {};
+        int lastGeneration = -1;
+        std::vector<double> tapTimes;
+        int blinkCounter = 0;
+    };
+}
