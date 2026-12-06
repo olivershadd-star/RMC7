@@ -37,6 +37,9 @@ namespace mcr7
         sctL.assign ((size_t) maxBlockSize, 0.0f);
         sctR.assign ((size_t) maxBlockSize, 0.0f);
         scatter.prepare (sr);
+        for (auto& c : trackComp) c.prepare ((float) sr);
+        masterComp.prepare ((float) sr);
+        for (auto& k : masterEq.key) k = -1.0f;
         const size_t cap = (size_t) (sr * 64.0);   // 64 s : 16 mesures a 60 BPM
         if (recL.size() != cap && loopState.load() != LoopRecording && loopState.load() != LoopDone)
         {
@@ -71,6 +74,25 @@ namespace mcr7
         }
     }
 
+    void MachineEngine::setCurrentClip (int t, int c)
+    {
+        auto& tr = project.tracks[(size_t) t];
+        const int old = tr.currentClip.load();
+        if (old != c && tr.mix.get (TrackP::SoundSrc) == Choices::SrcClip)
+        {
+            // le son edite dans la piste retourne dans l'ancien clip, puis le nouveau clip apporte le sien
+            auto& o = *tr.clips[(size_t) old].sound;
+            auto& nw = *tr.clips[(size_t) c].sound;
+            copyToneParams (o.tone, tr.tone);
+            o.kitMfx.copyFrom (tr.kitMfx);
+            for (int i = 0; i < kDrumInsts; ++i) copyInstParams (o.insts[(size_t) i], tr.insts[(size_t) i]);
+            copyToneParams (tr.tone, nw.tone);
+            tr.kitMfx.copyFrom (nw.kitMfx);
+            for (int i = 0; i < kDrumInsts; ++i) copyInstParams (tr.insts[(size_t) i], nw.insts[(size_t) i]);
+        }
+        tr.currentClip.store (c);
+    }
+
     // ------------------------------------------------------------------ scenes
     void MachineEngine::recallScene (int sc)
     {
@@ -89,7 +111,7 @@ namespace mcr7
             }
             else
             {
-                if (c >= 0) { tr.currentClip.store (c); tr.running.store (true); }
+                if (c >= 0) { setCurrentClip (t, c); tr.running.store (true); }
                 else tr.running.store (false);
                 tr.queuedClip.store (-1);
             }
@@ -268,7 +290,7 @@ namespace mcr7
             const int q = tr.queuedClip.exchange (-1);
             if (q >= 0)
             {
-                tr.currentClip.store (q);
+                setCurrentClip (t, q);
                 tr.running.store (true);
             }
             else if (q == -2)
@@ -330,7 +352,7 @@ namespace mcr7
                     if (running) tr.queuedClip.store (juce::jlimit (0, kClipsPerTrack - 1, (int) e.a));
                     else
                     {
-                        tr.currentClip.store (juce::jlimit (0, kClipsPerTrack - 1, (int) e.a));
+                        setCurrentClip (t, juce::jlimit (0, kClipsPerTrack - 1, (int) e.a));
                         tr.running.store (true);
                         tr.queuedClip.store (-1);
                     }
@@ -1033,6 +1055,19 @@ namespace mcr7
             const auto& tr = project.tracks[(size_t) t];
             const auto& slot = tr.type.load() == Choices::TrackDrum ? tr.kitMfx : tr.tone.mfx;
             trackMfx[(size_t) t].process (busL[(size_t) t].data(), busR[(size_t) t].data(), n, slot, bpm, p0, spq);
+
+            // compresseur de piste (apres le MFX)
+            const auto& mx = tr.mix;
+            if (mx.get (TrackP::CompSw) == 1)
+            {
+                auto& cp = trackComp[(size_t) t];
+                cp.set ((float) mx.get (TrackP::CompThresh), compRatioValues[juce::jlimit (0, 7, mx.get (TrackP::CompRatio))],
+                        0.1f * std::pow (1000.0f, (float) mx.get (TrackP::CompAttack) / 127.0f),
+                        5.0f * std::pow (200.0f, (float) mx.get (TrackP::CompRelease) / 127.0f), (float) mx.get (TrackP::CompGain));
+                float* bl = busL[(size_t) t].data();
+                float* br = busR[(size_t) t].data();
+                for (int i = 0; i < n; ++i) cp.process (bl[i], br[i]);
+            }
         }
 
         // ---- mixage des pistes
@@ -1096,6 +1131,25 @@ namespace mcr7
                 off.p[(size_t) (gt == Mfx::DjfxLooper ? 2 : 1)].store (0);   // Loop OFF
                 masterMfx.process (scratchL.data(), scratchR.data(), n, off, bpm, p0, spq);
             }
+        }
+
+        // ---- section MASTER : EQ puis compresseur
+        const auto& G = project.global;
+        if (G.get (GlobalP::MEqSw) == 1)
+        {
+            masterEq.set ((float) G.get (GlobalP::MEqLowFreq), (float) G.get (GlobalP::MEqLowGain),
+                          (float) G.get (GlobalP::MEqMidFreq), 0.3f + (float) G.get (GlobalP::MEqMidQ) / 127.0f * 8.0f,
+                          (float) G.get (GlobalP::MEqMidGain), (float) G.get (GlobalP::MEqHighFreq),
+                          (float) G.get (GlobalP::MEqHighGain), (float) sr);
+            for (int i = 0; i < n; ++i) masterEq.process (mixL[(size_t) i], mixR[(size_t) i]);
+        }
+        if (G.get (GlobalP::MCompSw) == 1)
+        {
+            masterComp.set ((float) G.get (GlobalP::MCompThresh), compRatioValues[juce::jlimit (0, 7, G.get (GlobalP::MCompRatio))],
+                            0.1f * std::pow (1000.0f, (float) G.get (GlobalP::MCompAttack) / 127.0f),
+                            5.0f * std::pow (200.0f, (float) G.get (GlobalP::MCompRelease) / 127.0f),
+                            (float) G.get (GlobalP::MCompGain));
+            for (int i = 0; i < n; ++i) masterComp.process (mixL[(size_t) i], mixR[(size_t) i]);
         }
 
         // ---- sortie

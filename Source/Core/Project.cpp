@@ -5,6 +5,39 @@
 namespace mcr7
 {
     // ================================================================ Clip
+    Clip::Clip() : sound (std::make_unique<ClipSound>()) {}
+    Clip::~Clip() = default;
+
+    ClipSound::ClipSound()
+    {
+        tone.reset();
+        for (auto& i : insts) i.reset();
+        Mfx::setType (kitMfx, Mfx::Thru);
+    }
+
+    void copyToneParams (ToneData& d, const ToneData& s) noexcept
+    {
+        for (int i = 0; i < ToneP::Count; ++i) d.common.v[(size_t) i].store (s.common.get (i), std::memory_order_relaxed);
+        for (int p = 0; p < kNumPartials; ++p)
+        {
+            for (int i = 0; i < PartialP::Count; ++i)
+                d.partials[(size_t) p].v[(size_t) i].store (s.partials[(size_t) p].get (i), std::memory_order_relaxed);
+            d.pcm[(size_t) p].store (s.pcm[(size_t) p].load());
+        }
+        d.mfx.copyFrom (s.mfx);
+    }
+
+    void copyInstParams (DrumInst& d, const DrumInst& s) noexcept
+    {
+        for (int i = 0; i < DrumP::Count; ++i) d.p.v[(size_t) i].store (s.p.get (i), std::memory_order_relaxed);
+        for (int l = 0; l < kNumLayers; ++l)
+        {
+            for (int i = 0; i < LayerP::Count; ++i)
+                d.layers[(size_t) l].p.v[(size_t) i].store (s.layers[(size_t) l].p.get (i), std::memory_order_relaxed);
+            d.layers[(size_t) l].sample.store (s.layers[(size_t) l].sample.load());
+        }
+    }
+
     void Clip::clear()
     {
         settings.reset (clipDefs);
@@ -68,6 +101,11 @@ namespace mcr7
         for (int i = 0; i < ClipP::Count; ++i)
             settings.v[(size_t) i].store (o.settings.get (i), std::memory_order_relaxed);
         loop.store (o.loop.load());
+        copyToneParams (sound->tone, o.sound->tone);
+        sound->tone.name = o.sound->tone.name;
+        sound->kitMfx.copyFrom (o.sound->kitMfx);
+        for (int i = 0; i < kDrumInsts; ++i) copyInstParams (sound->insts[(size_t) i], o.sound->insts[(size_t) i]);
+        sound->kitName = o.sound->kitName;
 
         for (size_t s = 0; s < tone.size(); ++s)
         {
@@ -442,9 +480,8 @@ namespace mcr7
         }
     }
 
-    juce::ValueTree Project::toneToValueTree (int t) const
+    juce::ValueTree Project::toneTree (const ToneData& tone) const
     {
-        const auto& tone = tracks[(size_t) t].tone;
         juce::ValueTree sv ("TONE");
         sv.setProperty ("name", tone.name, nullptr);
         writeParams (sv, toneDefs, ToneP::Count, tone.common.v.data());
@@ -461,9 +498,8 @@ namespace mcr7
         return sv;
     }
 
-    void Project::toneFromValueTree (int t, const juce::ValueTree& sv)
+    void Project::toneLoad (ToneData& tone, const juce::ValueTree& sv)
     {
-        auto& tone = tracks[(size_t) t].tone;
         tone.reset();
         if (! sv.isValid()) return;
 
@@ -480,15 +516,14 @@ namespace mcr7
         }
     }
 
-    juce::ValueTree Project::kitToValueTree (int t) const
+    juce::ValueTree Project::kitTree (const std::array<DrumInst, kDrumInsts>& insts, const MfxSlot& mfx, const juce::String& kitNm) const
     {
-        const auto& tr = tracks[(size_t) t];
         juce::ValueTree kv ("KIT");
-        kv.setProperty ("name", tr.kitName, nullptr);
-        writeMfx (kv, tr.kitMfx);
+        kv.setProperty ("name", kitNm, nullptr);
+        writeMfx (kv, mfx);
         for (int i = 0; i < kDrumInsts; ++i)
         {
-            auto& inst = tr.insts[(size_t) i];
+            auto& inst = insts[(size_t) i];
             juce::ValueTree iv ("INST");
             iv.setProperty ("index", i, nullptr);
             writeParams (iv, drumDefs, DrumP::Count, inst.p.v.data());
@@ -506,21 +541,20 @@ namespace mcr7
         return kv;
     }
 
-    void Project::kitFromValueTree (int t, const juce::ValueTree& kv)
+    void Project::kitLoad (std::array<DrumInst, kDrumInsts>& insts, MfxSlot& mfx, juce::String& kitNm, const juce::ValueTree& kv)
     {
-        auto& tr = tracks[(size_t) t];
-        for (auto& inst : tr.insts) inst.reset();
+        for (auto& inst : insts) inst.reset();
         if (! kv.isValid()) return;
 
-        tr.kitName = kv.getProperty ("name", "KIT").toString();
-        readMfx (kv, tr.kitMfx);
+        kitNm = kv.getProperty ("name", "KIT").toString();
+        readMfx (kv, mfx);
         for (auto iv : kv)
         {
             if (! iv.hasType ("INST")) continue;
             const int i = (int) iv.getProperty ("index", -1);
             if (! juce::isPositiveAndBelow (i, kDrumInsts)) continue;
 
-            auto& inst = tr.insts[(size_t) i];
+            auto& inst = insts[(size_t) i];
             readParams (iv, drumDefs, inst.p);
             for (auto lv : iv)
             {
@@ -530,6 +564,32 @@ namespace mcr7
                 readParams (lv, layerDefs, inst.layers[(size_t) l].p);
                 inst.layers[(size_t) l].sample.store (sampleFromPath (lv.getProperty ("sample", "").toString()));
             }
+        }
+    }
+
+    juce::ValueTree Project::toneToValueTree (int t) const { return toneTree (tracks[(size_t) t].tone); }
+    void Project::toneFromValueTree (int t, const juce::ValueTree& sv) { toneLoad (tracks[(size_t) t].tone, sv); }
+    juce::ValueTree Project::kitToValueTree (int t) const
+    {
+        const auto& tr = tracks[(size_t) t];
+        return kitTree (tr.insts, tr.kitMfx, tr.kitName);
+    }
+    void Project::kitFromValueTree (int t, const juce::ValueTree& kv)
+    {
+        auto& tr = tracks[(size_t) t];
+        kitLoad (tr.insts, tr.kitMfx, tr.kitName, kv);
+    }
+
+    void Project::initClipSounds (int t)
+    {
+        auto& tr = tracks[(size_t) t];
+        for (auto& c : tr.clips)
+        {
+            copyToneParams (c.sound->tone, tr.tone);
+            c.sound->tone.name = tr.tone.name;
+            c.sound->kitMfx.copyFrom (tr.kitMfx);
+            for (int i = 0; i < kDrumInsts; ++i) copyInstParams (c.sound->insts[(size_t) i], tr.insts[(size_t) i]);
+            c.sound->kitName = tr.kitName;
         }
     }
 
@@ -573,6 +633,16 @@ namespace mcr7
                 }
                 writeMotion (cv, clip);
                 if (auto* lp = clip.loop.load()) cv.setProperty ("loop", lp->path, nullptr);
+                if (tr.mix.get (TrackP::SoundSrc) == Choices::SrcClip)
+                {
+                    // le clip en cours a son son dans la piste (c'est la qu'on l'edite)
+                    juce::ValueTree cs ("CSOUND");
+                    const bool cur = c == tr.currentClip.load();
+                    cs.appendChild (toneTree (cur ? tr.tone : clip.sound->tone), nullptr);
+                    cs.appendChild (cur ? kitTree (tr.insts, tr.kitMfx, tr.kitName)
+                                        : kitTree (clip.sound->insts, clip.sound->kitMfx, clip.sound->kitName), nullptr);
+                    cv.appendChild (cs, nullptr);
+                }
                 tv.appendChild (cv, nullptr);
             }
 
@@ -655,6 +725,12 @@ namespace mcr7
                 if (child.hasProperty ("tone")) unpackClip (clip, child.getProperty ("tone").toString(), false);
                 if (child.hasProperty ("drum")) unpackClip (clip, child.getProperty ("drum").toString(), true);
                 readMotion (child, clip);
+                auto cs = child.getChildWithName ("CSOUND");
+                if (cs.isValid())
+                {
+                    toneLoad (clip.sound->tone, cs.getChildWithName ("TONE"));
+                    kitLoad (clip.sound->insts, clip.sound->kitMfx, clip.sound->kitName, cs.getChildWithName ("KIT"));
+                }
                 if (child.hasProperty ("loop"))
                     clip.loop.store (sampleFromPath (child.getProperty ("loop").toString()));
             }

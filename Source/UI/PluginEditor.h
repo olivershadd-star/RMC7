@@ -191,6 +191,8 @@ namespace mcr7::ui
         std::array<int, kNumPads> heldNotes {};
         std::array<bool, kNumPads> padHeld {};
         int lastGeneration = -1;
+        std::array<int, kNumTracks> soundClipShown { -1, -1, -1, -1 };   // Sound Src CLIP : clip dont le nom est affiche
+        void syncClipSoundNames();
         std::vector<double> tapTimes;
         int blinkCounter = 0;
     };

@@ -1,8 +1,8 @@
-## MCR7 v0.7.0 — LOOPER : time stretch, overdub, découpe
+## MCR7 v0.8.0 — effets, MASTER, un son par clip
 
-**Télécharge le fichier `MCR7-v0.7.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.8.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-- **Time stretch** : une boucle suit le tempo sans changer de hauteur (Play Mode STRETCH). TAPE fait comme une bande
-- **Pitch** de la boucle de -12 à +12 demi-tons
-- **Overdub** : REC sur une boucle existante enregistre par-dessus (Rec Mode REPLACE pour la remplacer)
-- **SLICE** (LOOPER EDIT) : la boucle coupée en 16 tranches sur les pads d'une piste batterie, avec le motif qui la rejoue
+- **10 nouveaux effets MFX** : CHORUS, FLANGER, PHASER, AUTO WAH, TREMOLO, AUTO PAN, COMPRESSOR, LIMITER, 3BAND EQ, PITCH SHIFTER (30 au total)
+- **Section MASTER** : EQ 3 bandes et compresseur sur la sortie (PROJECT → M.EQ / M.COMP)
+- **Compresseur par piste** (TRACK SEL EDIT → COMP)
+- **Un son par clip** (TRACK SEL EDIT → Sound Src CLIP) : changer de clip change le son

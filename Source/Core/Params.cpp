@@ -278,6 +278,9 @@ namespace mcr7
     };
 
     const char* const loopSrcs[]   = { "RESAMPLE", "INPUT" };
+    const char* const soundSrcs[]      = { "TRACK", "CLIP" };
+    const char* const compRatioNames[] = { "1.5:1", "2:1", "3:1", "4:1", "6:1", "10:1", "20:1", "INF:1" };
+    const float compRatioValues[]      = { 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 10.0f, 20.0f, 100.0f };
     const char* const loopRecModes[]  = { "OVERDUB", "REPLACE" };
     const char* const loopPlayModes[] = { "TAPE", "STRETCH" };
     const char* const arpStyles[]  = { "UP", "DOWN", "UP&DOWN", "RANDOM", "AS PLAYED" };
@@ -301,6 +304,13 @@ namespace mcr7
         { "chordInv","Inversion",   "CHORD",   0,    3,    0, Fmt::Number },
         { "loopSrc", "Rec Source",  "LOOPER",  0,    1,    0, Fmt::Choice, loopSrcs },
         { "loopRec", "Rec Mode",    "LOOPER",  0,    1,    0, Fmt::Choice, loopRecModes },
+        { "compSw",  "Comp",        "COMP",    0,    1,    0, Fmt::Choice, offOn },
+        { "compThr", "Threshold",   "COMP",  -60,    0,  -18, Fmt::Signed },
+        { "compRat", "Ratio",       "COMP",    0,    7,    3, Fmt::Choice, compRatioNames },
+        { "compAtt", "Attack",      "COMP",    0,  127,   30, Fmt::Number },
+        { "compRel", "Release",     "COMP",    0,  127,   50, Fmt::Number },
+        { "compGain","Gain",        "COMP",    0,   24,    4, Fmt::Number },
+        { "soundSrc","Sound Src",   "GEN",     0,    1,    0, Fmt::Choice, soundSrcs },
     };
 
     const ParamDef clipDefs[ClipP::Count] =
@@ -338,6 +348,20 @@ namespace mcr7
         { "chainSw",    "Scene Chain",  "CHAIN",    0,    1,   0, Fmt::Choice, offOn },
         { "chainStart", "Start Scene",  "CHAIN",    1,   16,   1, Fmt::Number },
         { "chainEnd",   "End Scene",    "CHAIN",    1,   16,   4, Fmt::Number },
+        { "mCompSw",    "Master Comp",  "M.COMP",   0,    1,   0, Fmt::Choice, offOn },
+        { "mCompThr",   "Threshold",    "M.COMP", -40,    0, -12, Fmt::Signed },
+        { "mCompRat",   "Ratio",        "M.COMP",   0,    7,   1, Fmt::Choice, compRatioNames },
+        { "mCompAtt",   "Attack",       "M.COMP",   0,  127,  50, Fmt::Number },
+        { "mCompRel",   "Release",      "M.COMP",   0,  127,  60, Fmt::Number },
+        { "mCompGain",  "Gain",         "M.COMP",   0,   18,   3, Fmt::Number },
+        { "mEqSw",      "Master EQ",    "M.EQ",     0,    1,   0, Fmt::Choice, offOn },
+        { "mEqLoF",     "Low Freq",     "M.EQ",    20,  800, 120, Fmt::Number },
+        { "mEqLoG",     "Low Gain",     "M.EQ",   -15,   15,   0, Fmt::Signed },
+        { "mEqMidF",    "Mid Freq",     "M.EQ",   200, 8000, 1200, Fmt::Number },
+        { "mEqMidQ",    "Mid Q",        "M.EQ",     1,  127,  20, Fmt::Number },
+        { "mEqMidG",    "Mid Gain",     "M.EQ",   -15,   15,   0, Fmt::Signed },
+        { "mEqHiF",     "High Freq",    "M.EQ",  2000, 16000, 8000, Fmt::Number },
+        { "mEqHiG",     "High Gain",    "M.EQ",   -15,   15,   0, Fmt::Signed },
     };
 
     const char* const scatterTypeNames[] = { "STUTTER", "REPEAT", "REVERSE", "GATE", "TAPE STOP",

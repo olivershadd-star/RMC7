@@ -119,9 +119,14 @@ namespace mcr7
         }
     };
 
+    struct ClipSound;   // son propre au clip (Sound Src CLIP), defini plus bas
+
     // ---------------------------------------------------------------- Clip
     struct Clip
     {
+        Clip();
+        ~Clip();
+        std::unique_ptr<ClipSound> sound;
         ParamBlock<ClipP::Count> settings;
         std::array<MotionLane, kMotionLanes> motion;
         bool hasMotion() const noexcept;
@@ -166,6 +171,20 @@ namespace mcr7
         void setP (int partial, int i, int v) noexcept { partials[(size_t) partial].set (partialDefs, i, v); }
         void set  (int i, int v) noexcept { common.set (toneDefs, i, v); }
     };
+
+    // ---------------------------------------------------------------- Son d'un clip (Sound Src CLIP)
+    struct ClipSound
+    {
+        ToneData tone;
+        MfxSlot kitMfx;
+        std::array<DrumInst, kDrumInsts> insts;
+        juce::String kitName { "KIT" };   // thread de l'interface
+        ClipSound();
+    };
+
+    // copies de sons sans allocation (utilisables dans le thread audio ; les noms ne sont pas copies)
+    void copyToneParams (ToneData& dst, const ToneData& src) noexcept;
+    void copyInstParams (DrumInst& dst, const DrumInst& src) noexcept;
 
     // ---------------------------------------------------------------- Piste
     struct Track
@@ -230,6 +249,11 @@ namespace mcr7
         void storeScene (int scene);                // retient l'etat actuel des pistes dans la scene
 
         // Fichiers de son et de kit (.mcr7tone / .mcr7kit)
+        juce::ValueTree toneTree (const ToneData& tone) const;
+        void toneLoad (ToneData& tone, const juce::ValueTree& vt);
+        juce::ValueTree kitTree (const std::array<DrumInst, kDrumInsts>& insts, const MfxSlot& mfx, const juce::String& name) const;
+        void kitLoad (std::array<DrumInst, kDrumInsts>& insts, MfxSlot& mfx, juce::String& name, const juce::ValueTree& vt);
+        void initClipSounds (int track);          // Sound Src CLIP : chaque clip part du son actuel de la piste
         juce::ValueTree toneToValueTree (int track) const;
         void toneFromValueTree (int track, const juce::ValueTree& vt);
         juce::ValueTree kitToValueTree (int track) const;

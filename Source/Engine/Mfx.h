@@ -19,6 +19,8 @@ namespace mcr7
             BitCrusher, LofiCompress,
             Delay, TapeEcho, ReverseDelay,
             DjfxLooper, BpmLooper, Slicer, RingMod,
+            Chorus, Flanger, Phaser, AutoWah, Tremolo, AutoPan,
+            Compressor, Limiter, Equalizer, PitchShifter,
             NumTypes
         };
 
@@ -77,5 +79,12 @@ namespace mcr7
         int revCount = 0;
 
         juce::Random rng;
+
+        // modulation, dynamique, EQ, pitch
+        float apA = 0.0f, apZ[2][6] {}, apLast[2] {};
+        float wahEnv = 0.0f;
+        dsp::Compressor comp;
+        dsp::ParamEq3 eq;
+        double psPhase = 0.0;
     };
 }

@@ -56,7 +56,7 @@ La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran d
 
 ---
 
-## Ce que contient la machine (v0.7)
+## Ce que contient la machine (v0.8)
 
 **Piste TONE : le synthé, organisé comme ZEN-Core**
 - Jusqu'à **4 partials** par son. Chacun a son oscillateur (VA 9 formes, SuperSAW, NOISE ou **PCM** avec ton propre sample), son pitch, son filtre, son ampli, 2 LFO, 2 Step LFO et un EQ.
@@ -74,13 +74,21 @@ La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran d
 - Enveloppes de pitch, de filtre et d'ampli, filtre multimode, Voice MULTI/SINGLE, Env Mode NO-SUS/SUSTAIN, mute groups.
 - **9 kits ANKS** fabriqués par synthèse (ANKS, 808 STYLE, 909 STYLE, ELECTRO, INDUS, LO-FI, PERCUSSION, GLITCH, MINIMAL) + sauvegarde de tes kits (`.mcr7kit`).
 
-**Effets (MULTI FX)** : 20 effets qui sculptent le son
+**Effets (MULTI FX)** : 30 effets qui sculptent le son
 - Filtres : SUPER FILTER, MULTI MODE FILTER, STEP FILTER, ISOLATOR
 - Distorsions : OVERDRIVE, DISTORTION, FUZZ, HMS DISTORTION, SATURATOR, WARM SATURATOR
 - Lo-fi : BIT CRUSHER, LOFI COMPRESS
 - Delays : DELAY, TAPE ECHO, REVERSE DELAY
 - Répétitions : DJFX LOOPER, BPM LOOPER (beat repeat), SLICER, RING MODULATOR
+- Modulation : CHORUS, FLANGER, PHASER, AUTO WAH, TREMOLO, AUTO PAN
+- Dynamique et autres : COMPRESSOR, LIMITER, 3BAND EQ, PITCH SHIFTER
 - Un effet par son (TONE EDIT → MFX), un par kit (KIT EDIT → MFX) et un global sur le bouton **MULTI FX**, piloté par **FX PRM** et **FX DEPTH**.
+
+**MASTER** (PROJECT → M.EQ / M.COMP) : EQ 3 bandes et compresseur sur toute la sortie (ils s'appliquent aussi aux boucles en RESAMPLE).
+
+**Compresseur par piste** (TRACK SEL EDIT → COMP) : seuil, ratio, attaque, relâchement, gain. Idéal pour tasser une batterie.
+
+**Un son par clip** (TRACK SEL EDIT → Sound Src CLIP) : chaque clip garde son propre son (Tone ou kit) ; changer de clip change le son. Au passage en CLIP, tous les clips partent du son actuel de la piste.
 
 **SCATTER** : 10 effets de lecture calés sur le tempo (STUTTER, REPEAT, REVERSE, GATE, TAPE STOP, HALF SPEED, ROLL, BREAK, GLITCH, CHAOS). Appuie sur **SCATTER**, puis sur un pad 1 à 10 ; **VALUE** règle la profondeur (1 à 10), le pad 16 coupe. SHIFT + SCATTER choisit les pistes concernées.
 

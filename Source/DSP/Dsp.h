@@ -428,4 +428,105 @@ namespace mcr7::dsp
         void setTime (float seconds, float sr) { coef = std::exp (-1.0f / juce::jmax (1.0f, seconds * sr)); }
         inline float process (float target) { current = target + (current - target) * coef; return current; }
     };
+
+    // Biquad (formules RBJ) : shelf bas, peak, shelf haut
+    struct Biquad
+    {
+        float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
+        float z1 = 0.0f, z2 = 0.0f;
+        void reset() { z1 = z2 = 0.0f; }
+
+        void setPeak (float hz, float q, float db, float sr)
+        {
+            const float A = std::pow (10.0f, db / 40.0f);
+            const float w = juce::MathConstants<float>::twoPi * juce::jlimit (16.0f, sr * 0.45f, hz) / sr;
+            const float al = std::sin (w) / (2.0f * juce::jmax (0.1f, q));
+            const float c = std::cos (w);
+            norm (1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A);
+        }
+        void setShelf (bool high, float hz, float db, float sr)
+        {
+            const float A = std::pow (10.0f, db / 40.0f);
+            const float w = juce::MathConstants<float>::twoPi * juce::jlimit (16.0f, sr * 0.45f, hz) / sr;
+            const float c = std::cos (w), al = std::sin (w) / 2.0f * std::sqrt (2.0f);
+            const float sa = 2.0f * std::sqrt (A) * al;
+            if (! high)
+                norm (A * ((A + 1) - (A - 1) * c + sa), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sa),
+                      (A + 1) + (A - 1) * c + sa, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sa);
+            else
+                norm (A * ((A + 1) + (A - 1) * c + sa), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sa),
+                      (A + 1) - (A - 1) * c + sa, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sa);
+        }
+        void norm (float nb0, float nb1, float nb2, float na0, float na1, float na2)
+        {
+            b0 = nb0 / na0; b1 = nb1 / na0; b2 = nb2 / na0; a1 = na1 / na0; a2 = na2 / na0;
+        }
+        inline float process (float x)
+        {
+            const float y = b0 * x + z1;
+            z1 = b1 * x - a1 * y + z2;
+            z2 = b2 * x - a2 * y;
+            return y;
+        }
+    };
+
+    // EQ 3 bandes parametrique (shelf bas, peak, shelf haut), stereo
+    struct ParamEq3
+    {
+        Biquad f[2][3];
+        bool active = false;
+        float key[7] {};
+
+        void set (float lowHz, float lowDb, float midHz, float midQ, float midDb, float highHz, float highDb, float sr)
+        {
+            const float k[7] = { lowHz, lowDb, midHz, midQ, midDb, highHz, highDb };
+            bool same = true;
+            for (int i = 0; i < 7; ++i) if (k[i] != key[i]) same = false;
+            active = lowDb != 0.0f || midDb != 0.0f || highDb != 0.0f;
+            if (same) return;
+            for (int i = 0; i < 7; ++i) key[i] = k[i];
+            for (int c = 0; c < 2; ++c)
+            {
+                f[c][0].setShelf (false, lowHz, lowDb, sr);
+                f[c][1].setPeak (midHz, midQ, midDb, sr);
+                f[c][2].setShelf (true, highHz, highDb, sr);
+            }
+        }
+        inline void process (float& l, float& r)
+        {
+            if (! active) return;
+            for (int b = 0; b < 3; ++b) { l = f[0][b].process (l); r = f[1][b].process (r); }
+        }
+    };
+
+    // Compresseur stereo (detection liee, crete lissee)
+    struct Compressor
+    {
+        float sr = 48000.0f, env = 0.0f, gainDb = 0.0f;
+        float thresh = 0.0f, ratio = 1.0f, att = 0.0f, rel = 0.0f, makeup = 1.0f;
+        float reduction = 0.0f;   // dB de reduction (pour l'affichage)
+
+        void prepare (float sampleRate) { sr = sampleRate; env = 0.0f; gainDb = 0.0f; }
+        void set (float threshDb, float r, float attackMs, float releaseMs, float makeupDb)
+        {
+            thresh = threshDb;
+            ratio = juce::jmax (1.0f, r);
+            att = std::exp (-1.0f / (juce::jmax (0.05f, attackMs) * 0.001f * sr));
+            rel = std::exp (-1.0f / (juce::jmax (1.0f, releaseMs) * 0.001f * sr));
+            makeup = juce::Decibels::decibelsToGain (makeupDb);
+        }
+        inline void process (float& l, float& r)
+        {
+            const float x = juce::jmax (std::abs (l), std::abs (r));
+            const float c = x > env ? att : rel;
+            env = x + (env - x) * c;
+            const float levelDb = juce::Decibels::gainToDecibels (env, -100.0f);
+            const float over = levelDb - thresh;
+            const float target = over > 0.0f ? -over * (1.0f - 1.0f / ratio) : 0.0f;
+            gainDb = target;
+            reduction = -gainDb;
+            const float g = juce::Decibels::decibelsToGain (gainDb) * makeup;
+            l *= g; r *= g;
+        }
+    };
 }

@@ -114,6 +114,7 @@ namespace mcr7
         enum Modes    { MFwd, MRev, MFwdRev, MInv, MRnd };
         enum TrackType{ TrackTone, TrackDrum, TrackLooper };
         enum LoopSrc { LoopResample, LoopInput };
+        enum SoundSrcs { SrcTrack, SrcClip };
         enum LoopRecModes { LoopOverdub, LoopReplace };
         enum LoopPlayModes { LoopTape, LoopStretch };
         enum VoiceModes { VoiceMulti, VoiceSingle };
@@ -156,6 +157,8 @@ namespace mcr7
             ArpSw, ArpStyle, ArpRate, ArpOct, ArpGate,        // arpegiateur (pistes de synthe)
             ChordSw, ChordType, ChordInv,                     // accords (pistes de synthe)
             LoopSrc, LoopRecMode,                             // piste LOOPER : source, overdub / remplacement
+            CompSw, CompThresh, CompRatio, CompAttack, CompRelease, CompGain,   // compresseur de piste
+            SoundSrc,                                         // TRACK = un son pour la piste, CLIP = un son par clip
             Count
         };
     }
@@ -177,6 +180,8 @@ namespace mcr7
             InputQtz, PadVelo, NoteOctave, NoteTranspose,
             ScatterType, ScatterDepth,
             ChainSw, ChainStart, ChainEnd,
+            MCompSw, MCompThresh, MCompRatio, MCompAttack, MCompRelease, MCompGain,
+            MEqSw, MEqLowFreq, MEqLowGain, MEqMidFreq, MEqMidQ, MEqMidGain, MEqHighFreq, MEqHighGain,
             Count
         };
     }
@@ -198,6 +203,8 @@ namespace mcr7
     int chordIntervals (int type, int* out);   // renvoie le nombre de notes (max 4)
     constexpr int kNumScatterTypes = 10;
     constexpr int kNumScenes = 16;
+    extern const char* const compRatioNames[];
+    extern const float compRatioValues[];
     extern const char* const scatterTypeNames[];
     constexpr int kNumNoteValues = 12;
 

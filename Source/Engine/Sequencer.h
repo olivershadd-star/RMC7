@@ -109,6 +109,7 @@ namespace mcr7
         void applyMotion (int track, const Clip& clip, int step);
         int  stepIndex (const Clip& clip, long long k) const;
         void renderLoopers (double p0, double spq, int n);
+        void setCurrentClip (int track, int clip);   // avec Sound Src CLIP : echange le son
         void recallScene (int scene);
         int  nextChainScene();
         int  chordFor (int track, int root, int* out) const;
@@ -182,6 +183,11 @@ namespace mcr7
         // ---- scenes
         int sceneBarsLeft = 0;
         bool chainFromStart = true;
+
+        // ---- compresseurs de piste + section MASTER
+        std::array<dsp::Compressor, kNumTracks> trackComp;
+        dsp::Compressor masterComp;
+        dsp::ParamEq3 masterEq;
 
         // ---- SCATTER
         Scatter scatter;

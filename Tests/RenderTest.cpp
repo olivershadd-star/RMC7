@@ -540,6 +540,77 @@ int main (int argc, char** argv)
         if (std::abs (fTape - 330) > 6 || std::abs (fStr - 440) > 8 || std::abs (fUp - 880) > 16) ++presetFail;
     }
 
+    // ---------------------------------------------------------- SOUND SRC CLIP : chaque clip a son son
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        auto& tr = pr.tracks[1];
+        applyTonePreset (tr.tone, findTonePreset ("ACID BASS"));
+        pr.initClipSounds (1);
+        tr.mix.set (trackDefs, TrackP::SoundSrc, Choices::SrcClip);
+        applyTonePreset (tr.clips[3].sound->tone, findTonePreset ("WARM PAD"));
+        const int padCut = tr.clips[3].sound->tone.getP (0, PartialP::Cutoff);
+        const int acidCut = tr.tone.getP (0, PartialP::Cutoff);
+        tr.tone.setP (0, PartialP::Reso, 777);   // edition du son du clip 1 en cours
+
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        UiEvent q; q.kind = UiEvent::QueueClip; q.track = 1; q.a = 3; en.push (q);
+        b.clear(); en.process (b, m, host);
+        const bool toPad = tr.tone.getP (0, PartialP::Cutoff) == padCut;
+        UiEvent q2; q2.kind = UiEvent::QueueClip; q2.track = 1; q2.a = 0; en.push (q2);
+        b.clear(); en.process (b, m, host);
+        const bool back = tr.tone.getP (0, PartialP::Cutoff) == acidCut && tr.tone.getP (0, PartialP::Reso) == 777;
+
+        const juce::File f ("/tmp/clipsound_test.mcr7");
+        pr.saveToFile (f);
+        Project rl;
+        rl.loadFromFile (f);
+        const bool saved = rl.tracks[1].clips[3].sound->tone.getP (0, PartialP::Cutoff) == padCut
+                        && rl.tracks[1].tone.getP (0, PartialP::Reso) == 777
+                        && rl.tracks[1].mix.get (TrackP::SoundSrc) == Choices::SrcClip;
+        std::printf ("sound src clip : vers clip 4=%s, retour=%s, sauvegarde=%s\n", toPad ? "OK" : "ECHEC", back ? "OK" : "ECHEC", saved ? "OK" : "ECHEC");
+        if (! toPad || ! back || ! saved || padCut == acidCut) ++presetFail;
+    }
+
+    // ---------------------------------------------------------- compresseurs (MASTER et piste)
+    {
+        auto run = [&] (bool master, bool trackC)
+        {
+            Project pr;
+            MachineEngine en (pr);
+            en.prepare (sr, block);
+            auto& dc = pr.tracks[0].clips[0];
+            for (int s2 = 0; s2 < 16; s2 += 4) dc.drum[(size_t) s2][0].vel.store (127);
+            for (int t = 1; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
+            if (master)
+            {
+                pr.global.set (globalDefs, GlobalP::MCompSw, 1);
+                pr.global.set (globalDefs, GlobalP::MCompThresh, -30);
+                pr.global.set (globalDefs, GlobalP::MCompRatio, 7);
+                pr.global.set (globalDefs, GlobalP::MCompAttack, 0);
+                pr.global.set (globalDefs, GlobalP::MCompGain, 0);
+            }
+            if (trackC)
+            {
+                auto& mx = pr.tracks[0].mix;
+                mx.set (trackDefs, TrackP::CompSw, 1);
+                mx.set (trackDefs, TrackP::CompThresh, -30);
+                mx.set (trackDefs, TrackP::CompRatio, 7);
+                mx.set (trackDefs, TrackP::CompAttack, 0);
+                mx.set (trackDefs, TrackP::CompGain, 0);
+            }
+            UiEvent e; e.kind = UiEvent::Play; en.push (e);
+            juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+            double pk = 0.0;
+            for (int k = 0; k < 300; ++k) { b.clear(); en.process (b, m, host); if (k > 20) pk = std::max (pk, (double) b.getMagnitude (0, block)); }
+            return pk;
+        };
+        const double dry = run (false, false), mc = run (true, false), tc = run (false, true);
+        std::printf ("compresseurs : sans=%.3f master=%.3f piste=%.3f\n", dry, mc, tc);
+        if (! (mc < dry * 0.6 && tc < dry * 0.6)) ++presetFail;
+    }
+
     std::printf ("sons a verifier : %d\n", presetFail);
 
     const bool pass = presetFail == 0 && bad == 0 && peak > 0.05 && peak <= 1.0 && rms > 0.01 && ok

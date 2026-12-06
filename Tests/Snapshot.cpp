@@ -167,7 +167,14 @@ int main()
                      pj.tracks[0].insts[1].firstSample() != nullptr ? pj.tracks[0].insts[1].firstSample()->name.toRawUTF8() : "-",
                      (int) pj.tracks[0].clips[0].drum[0][0].vel.load(), (int) pj.tracks[0].clips[0].drum[15][15].vel.load());
         snap (*ed, "14_slice");
+        click (*ed, "EXIT");
     }
+
+    // PROJECT : MASTER EQ
+    click (*ed, "PROJECT");
+    findDisplay (*ed)->onTabClicked (2);
+    snap (*ed, "15_master");
+    click (*ed, "EXIT");
     ed.reset();
     return 0;
 }

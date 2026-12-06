@@ -1,5 +1,12 @@
 # Journal des versions
 
+## v0.8.0 — 2026-12-06
+Effets et mixage.
+- 10 nouveaux MFX : CHORUS, FLANGER, PHASER, AUTO WAH, TREMOLO, AUTO PAN, COMPRESSOR, LIMITER, 3BAND EQ, PITCH SHIFTER (30 au total).
+- Section MASTER : EQ 3 bandes parametrique et compresseur sur la sortie (PROJECT → M.EQ / M.COMP).
+- Compresseur par piste (TRACK SEL EDIT → COMP).
+- Sound Src CLIP : un son (Tone ou kit) par clip, echange au changement de clip, sauvegarde avec le projet.
+
 ## v0.7.0 — 2026-12-06
 LOOPER complet.
 - Time stretch (Play Mode STRETCH, par defaut) : la boucle suit le tempo sans changer de hauteur (WSOLA).
@@ -81,6 +88,6 @@ Première version jouable.
 - Projet : sauvegarde dans le set Ableton et en fichier .mcr7 ; glisser-deposer de samples et de projets.
 
 ## Prevu
-- v0.8 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP, son par clip (Sound Src CLIP).
+- v0.9 : import des projets MC-101 (.mpj), d'autres MFX ZEN-Core.
 - v1.0 : finitions et reglages compares a l'oreille.
 - v2.0 : version 8 pistes.

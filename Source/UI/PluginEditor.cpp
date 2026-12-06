@@ -1291,6 +1291,7 @@ namespace mcr7::ui
         if (proc.projectGeneration.load() != lastGeneration)
         {
             lastGeneration = proc.projectGeneration.load();
+            for (int t = 0; t < kNumTracks; ++t) soundClipShown[(size_t) t] = track (t).currentClip.load();
             stepSel = -1;
             page = 0;
             closeMenu();
@@ -1312,6 +1313,7 @@ namespace mcr7::ui
 
         if (engine.loopState.load() == MachineEngine::LoopDone)
             finishLoopRecording();
+        syncClipSoundNames();
 
         page = juce::jlimit (0, numPages (selTrack()) - 1, page);
         refreshKnobs();
@@ -1877,10 +1879,26 @@ namespace mcr7::ui
             bindKnobs();
         };
         gen.items.push_back (type);
-        gen.items.push_back (infoItem ("Sound Src", [] { return juce::String ("TRACK"); }));
+        gen.items.push_back (pickerItem ("Sound Src", 0, 1,
+            [this, t] { return track (t).mix.get (TrackP::SoundSrc); },
+            [this, t] (int v)
+            {
+                auto& trk = track (t);
+                if (v == trk.mix.get (TrackP::SoundSrc)) return;
+                if (v == Choices::SrcClip)
+                {
+                    // chaque clip part du son actuel ; ensuite chaque clip garde le sien
+                    project.initClipSounds (t);
+                    soundClipShown[(size_t) t] = trk.currentClip.load();
+                    popup ("SOUND SRC : CLIP", "chaque clip a maintenant son propre son", 1600);
+                }
+                trk.mix.set (trackDefs, TrackP::SoundSrc, v);
+            },
+            [] (int v) { return juce::String (v == Choices::SrcClip ? "CLIP" : "TRACK"); }));
         m->tabs.push_back (std::move (gen));
 
         m->tabs.push_back (pageFromDefs ("MIX", tr.mix, trackDefs));
+        m->tabs.push_back (pageFromDefs ("COMP", tr.mix, trackDefs));
 
         openMenu (std::move (m), [this] { openTrackSetting (selTrack()); });
     }
@@ -2104,6 +2122,8 @@ namespace mcr7::ui
         }));
         main.items.push_back (paramItem (project.global, globalDefs, GlobalP::ProjLevel));
         m->tabs.push_back (std::move (main));
+        m->tabs.push_back (pageFromDefs ("M.EQ", project.global, globalDefs));
+        m->tabs.push_back (pageFromDefs ("M.COMP", project.global, globalDefs));
 
         MenuTab info;
         info.name = "INFO";
@@ -2254,6 +2274,25 @@ namespace mcr7::ui
         tab.items.push_back (infoItem ("Version", [] { return juce::String ("v") + versionString(); }));
         m->tabs.push_back (std::move (tab));
         openMenu (std::move (m), nullptr);
+    }
+
+    void MCR7Editor::syncClipSoundNames()
+    {
+        // les noms (texte) ne passent pas par le thread audio : on les echange ici quand le clip change
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            auto& tr = track (t);
+            const int c = tr.currentClip.load();
+            int& shown = soundClipShown[(size_t) t];
+            if (tr.mix.get (TrackP::SoundSrc) != Choices::SrcClip || shown < 0) { shown = c; continue; }
+            if (shown == c) continue;
+            auto& o = *tr.clips[(size_t) shown].sound;
+            o.tone.name = tr.tone.name;
+            o.kitName = tr.kitName;
+            tr.tone.name = tr.clips[(size_t) c].sound->tone.name;
+            tr.kitName = tr.clips[(size_t) c].sound->kitName;
+            shown = c;
+        }
     }
 
     // ===================================================================== LOOPER

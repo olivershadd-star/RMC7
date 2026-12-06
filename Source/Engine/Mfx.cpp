@@ -13,6 +13,10 @@ namespace mcr7
         const char* const satTypes[]  = { "SOFT", "TAPE", "TUBE" };
         const char* const loopLens[]  = { "1/32", "1/16", "1/8", "1/4", "1/2", "1 BAR" };
         const double loopLenQ[]       = { 0.125, 0.25, 0.5, 1.0, 2.0, 4.0 };
+        const char* const modWaves[]  = { "TRI", "SQR", "SIN" };
+        const char* const wahTypes[]  = { "LPF", "BPF" };
+        const char* const compRatios[] = { "1.5:1", "2:1", "3:1", "4:1", "6:1", "10:1", "20:1", "INF:1" };
+        const float compRatioVals[]    = { 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 10.0f, 20.0f, 100.0f };
 
         constexpr Fmt N = Fmt::Number, S = Fmt::Signed, C = Fmt::Choice;
 
@@ -104,6 +108,37 @@ namespace mcr7
                     P ("Attack", 0, 127, 20), P ("Depth", 0, 127, 127), level() }, 1, 3);
             def (RingMod, "RING MODULATOR", {
                     P ("Frequency", 0, 127, 60), P ("Balance", 0, 127, 100), level() }, 0, 1);
+            def (Chorus, "CHORUS", {
+                    P ("Rate", 0, 127, 40), P ("Depth", 0, 127, 60), P ("Pre Delay", 0, 127, 30),
+                    P ("Mix", 0, 127, 64), level() }, 0, 1);
+            def (Flanger, "FLANGER", {
+                    P ("Rate", 0, 127, 20), P ("Depth", 0, 127, 80), P ("Manual", 0, 127, 40),
+                    P ("Feedback", -98, 98, 60, S), P ("Mix", 0, 127, 64), level() }, 2, 3);
+            def (Phaser, "PHASER", {
+                    P ("Rate", 0, 127, 30), P ("Depth", 0, 127, 90), P ("Manual", 0, 127, 60),
+                    P ("Resonance", 0, 127, 60), P ("Mix", 0, 127, 64), level() }, 2, 3);
+            def (AutoWah, "AUTO WAH", {
+                    P ("Filter Type", 0, 1, 1, C, wahTypes), P ("Manual", 0, 127, 50), P ("Sens", 0, 127, 60),
+                    P ("Resonance", 0, 127, 80), P ("Rate (Note)", 0, kNumNoteValues - 1, 5, C, noteValueNames),
+                    P ("Depth", 0, 127, 0), level() }, 1, 2);
+            def (Tremolo, "TREMOLO", {
+                    P ("Rate (Note)", 0, kNumNoteValues - 1, 2, C, noteValueNames), P ("Wave", 0, 2, 0, C, modWaves),
+                    P ("Depth", 0, 127, 100), level() }, 0, 2);
+            def (AutoPan, "AUTO PAN", {
+                    P ("Rate (Note)", 0, kNumNoteValues - 1, 5, C, noteValueNames), P ("Wave", 0, 2, 2, C, modWaves),
+                    P ("Depth", 0, 127, 100), level() }, 0, 2);
+            def (Compressor, "COMPRESSOR", {
+                    P ("Threshold", -60, 0, -20, S), P ("Ratio", 0, 7, 3, C, compRatios), P ("Attack", 0, 127, 20),
+                    P ("Release", 0, 127, 60), P ("Gain", 0, 24, 6), level() }, 0, 4);
+            def (Limiter, "LIMITER", {
+                    P ("Threshold", -30, 0, -6, S), P ("Release", 0, 127, 40), P ("Gain", 0, 24, 3), level() }, 0, 2);
+            def (Equalizer, "3BAND EQ", {
+                    P ("Low Freq", 20, 800, 200), P ("Low Gain", -15, 15, 0, S), P ("Mid Freq", 200, 8000, 1000),
+                    P ("Mid Q", 1, 127, 30), P ("Mid Gain", -15, 15, 0, S), P ("High Freq", 2000, 16000, 6000),
+                    P ("High Gain", -15, 15, 0, S), level() }, 2, 4);
+            def (PitchShifter, "PITCH SHIFTER", {
+                    P ("Pitch", -24, 24, 7, S), P ("Fine", -50, 50, 0, S), P ("Feedback", 0, 98, 0),
+                    P ("Mix", 0, 127, 127), level() }, 0, 3);
             return t;
         }
 
@@ -173,6 +208,13 @@ namespace mcr7
         loopFade = 0.0f;
         revCount = 0;
         delaySmooth = 0.0f;
+        for (auto& ch : apZ) for (auto& z : ch) z = 0.0f;
+        apLast[0] = apLast[1] = 0.0f;
+        wahEnv = 0.0f;
+        comp.prepare ((float) sr);
+        for (auto& k : eq.key) k = -1.0f;
+        for (auto& ch : eq.f) for (auto& f : ch) f.reset();
+        psPhase = 0.0;
     }
 
     namespace
@@ -606,6 +648,172 @@ namespace mcr7
                 const float bal = (float) p[1] / 127.0f;
                 for (int c = 0; c < 2; ++c)
                     out[c] = (in[c] * (1.0f - bal) + in[c] * carrier * bal) * levelGain (2);
+                break;
+            }
+
+            // ------------------------------------------------------------ modulation
+            case Chorus:
+            case Flanger:
+            {
+                const bool fl = type == Flanger;
+                const double hz = 0.05 * std::pow (200.0, p[0] / 127.0);
+                lfoPhase += hz / sr;
+                if (lfoPhase >= 1.0) lfoPhase -= 1.0;
+                const float baseMs = fl ? 0.3f + (float) p[2] / 127.0f * 8.0f : 1.0f + (float) p[2] / 127.0f * 29.0f;
+                const float depMs  = (float) p[1] / 127.0f * (fl ? 4.0f : 8.0f);
+                const float fb = fl ? (float) p[3] / 100.0f : 0.0f;
+                const float mix = (float) p[fl ? 4 : 3] / 127.0f;
+                for (int c = 0; c < 2; ++c)
+                {
+                    auto& b = c == 0 ? bufL : bufR;
+                    const float m = (float) std::sin ((lfoPhase + 0.25 * c) * juce::MathConstants<double>::twoPi);
+                    const float d = juce::jmax (1.0f, (baseMs + depMs * (0.5f + 0.5f * m)) * 0.001f * fsr);
+                    const float y = readBuf (b, bufSize, (float) writePos - d);
+                    b[(size_t) writePos] = in[c] + fb * y;
+                    out[c] = (in[c] * (1.0f - mix) + y * mix) * levelGain (fl ? 5 : 4);
+                }
+                writePos = (writePos + 1) % bufSize;
+                break;
+            }
+
+            case Phaser:
+            {
+                const double hz = 0.05 * std::pow (200.0, p[0] / 127.0);
+                lfoPhase += hz / sr;
+                if (lfoPhase >= 1.0) lfoPhase -= 1.0;
+                if (doCtrl)
+                {
+                    const float m = (float) std::sin (lfoPhase * juce::MathConstants<double>::twoPi);
+                    const float fc = 100.0f * std::pow (80.0f, (float) p[2] / 127.0f)
+                                   * std::pow (2.0f, (float) p[1] / 127.0f * 3.0f * m);
+                    const float tn = std::tan (juce::MathConstants<float>::pi * juce::jlimit (20.0f, fsr * 0.45f, fc) / fsr);
+                    apA = (tn - 1.0f) / (tn + 1.0f);
+                }
+                const float fb = (float) p[3] / 127.0f * 0.9f;
+                const float mix = (float) p[4] / 127.0f;
+                for (int c = 0; c < 2; ++c)
+                {
+                    float x = in[c] + fb * apLast[c];
+                    for (int st = 0; st < 6; ++st)
+                    {
+                        const float y = apA * x + apZ[c][st];
+                        apZ[c][st] = x - apA * y;
+                        x = y;
+                    }
+                    apLast[c] = x;
+                    out[c] = (in[c] * (1.0f - mix) + x * mix) * levelGain (5);
+                }
+                break;
+            }
+
+            case AutoWah:
+            {
+                const float a = std::abs (in[0]) + std::abs (in[1]);
+                wahEnv += (a > wahEnv ? 0.02f : 0.0015f) * (a - wahEnv);
+                if (doCtrl)
+                {
+                    const double ph = std::fmod (ppqNow / noteValueToQuarters (p[4]), 1.0);
+                    const float lfo = (float) std::sin (ph * juce::MathConstants<double>::twoPi) * (float) p[5] / 127.0f;
+                    const float envMod = juce::jmin (4.0f, wahEnv * 6.0f) * (float) p[2] / 127.0f;
+                    const float fc = 150.0f * std::pow (20.0f, (float) p[1] / 127.0f) * std::pow (2.0f, envMod * 2.0f + lfo * 2.0f);
+                    const float q = 0.7f + (float) p[3] / 127.0f * 9.0f;
+                    for (int c = 0; c < 2; ++c) svf[c][0].set (fc, q, fsr);
+                }
+                for (int c = 0; c < 2; ++c)
+                {
+                    float lp, bp, hp;
+                    svf[c][0].process (in[c], lp, bp, hp);
+                    out[c] = (p[0] == 0 ? lp : bp * 3.0f) * levelGain (6);
+                }
+                break;
+            }
+
+            case Tremolo:
+            case AutoPan:
+            {
+                const double ph = std::fmod (ppqNow / noteValueToQuarters (p[0]), 1.0);
+                float w;
+                switch (p[1])
+                {
+                    case 1:  w = ph < 0.5 ? 1.0f : -1.0f; break;
+                    case 2:  w = (float) std::sin (ph * juce::MathConstants<double>::twoPi); break;
+                    default: w = 1.0f - 4.0f * (float) std::abs (ph - 0.5); break;
+                }
+                // lissage des fronts (onde carree) pour eviter les clics
+                lp3[0] += 0.01f * (w - lp3[0]);
+                w = lp3[0];
+                const float depth = (float) p[2] / 127.0f;
+                if (type == Tremolo)
+                {
+                    const float g = 1.0f - depth * (0.5f - 0.5f * w);
+                    out[0] = in[0] * g * levelGain (3);
+                    out[1] = in[1] * g * levelGain (3);
+                }
+                else
+                {
+                    const float pan = w * depth;
+                    out[0] = in[0] * juce::jmin (1.0f, 1.0f - pan) * levelGain (3);
+                    out[1] = in[1] * juce::jmin (1.0f, 1.0f + pan) * levelGain (3);
+                }
+                break;
+            }
+
+            // ------------------------------------------------------------ dynamique, EQ
+            case Compressor:
+            case Limiter:
+            {
+                if (doCtrl)
+                {
+                    if (type == Compressor)
+                        comp.set ((float) p[0], compRatioVals[juce::jlimit (0, 7, p[1])],
+                                  0.1f * std::pow (1000.0f, (float) p[2] / 127.0f),
+                                  5.0f * std::pow (200.0f, (float) p[3] / 127.0f), (float) p[4]);
+                    else
+                        comp.set ((float) p[0], 100.0f, 0.1f, 5.0f * std::pow (200.0f, (float) p[1] / 127.0f), (float) p[2]);
+                }
+                comp.process (out[0], out[1]);
+                const float lv = levelGain (type == Compressor ? 5 : 3);
+                if (type == Limiter)
+                {
+                    const float ceil = juce::Decibels::decibelsToGain ((float) p[0] + (float) p[2]);
+                    out[0] = juce::jlimit (-ceil, ceil, out[0]);
+                    out[1] = juce::jlimit (-ceil, ceil, out[1]);
+                }
+                out[0] *= lv; out[1] *= lv;
+                break;
+            }
+
+            case Equalizer:
+            {
+                if (doCtrl)
+                    eq.set ((float) p[0], (float) p[1], (float) p[2], 0.3f + (float) p[3] / 127.0f * 8.0f,
+                            (float) p[4], (float) p[5], (float) p[6], fsr);
+                eq.process (out[0], out[1]);
+                out[0] *= levelGain (7); out[1] *= levelGain (7);
+                break;
+            }
+
+            case PitchShifter:
+            {
+                const float W = 0.05f * fsr;
+                const double ratio = std::pow (2.0, ((double) p[0] + (double) p[1] / 100.0) / 12.0);
+                psPhase -= (ratio - 1.0) / W;
+                psPhase -= std::floor (psPhase);
+                const float ph1 = (float) psPhase;
+                const float ph2 = ph1 + 0.5f >= 1.0f ? ph1 - 0.5f : ph1 + 0.5f;
+                const float g1 = std::sin (juce::MathConstants<float>::pi * ph1);
+                const float g2 = std::sin (juce::MathConstants<float>::pi * ph2);
+                const float fb = (float) p[2] / 100.0f;
+                const float mix = (float) p[3] / 127.0f;
+                for (int c = 0; c < 2; ++c)
+                {
+                    auto& b = c == 0 ? bufL : bufR;
+                    const float y = g1 * readBuf (b, bufSize, (float) writePos - 2.0f - ph1 * W)
+                                  + g2 * readBuf (b, bufSize, (float) writePos - 2.0f - ph2 * W);
+                    b[(size_t) writePos] = in[c] + fb * y;
+                    out[c] = (in[c] * (1.0f - mix) + y * mix) * levelGain (4);
+                }
+                writePos = (writePos + 1) % bufSize;
                 break;
             }
 
