@@ -1,12 +1,16 @@
-## MCR7 v0.1.0 — première version jouable
+## MCR7 v0.2.0 — les sons
 
-**Télécharge le fichier `MCR7-v0.1.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.2.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-- 4 pistes TONE ou DRUM, 16 clips par piste, jusqu'à 128 pas
-- Synthé analogique virtuel (1 partial), batterie à samples (16 instruments)
-- Séquenceur : probabilité, sous-pas, décalage, shuffle, modes FWD/REV/FWD+REV/INV/RND
-- Enregistrement en direct depuis les pads ou un clavier MIDI
-- Reverb et Delay globaux
-- Menus SHIFT calqués sur la logique de la machine d'origine
+**Synthé (piste TONE)**
+- 4 partials par son, avec STRUCTURE SYNC / RING / XMOD / XMOD2
+- Oscillateur PCM : glisse un WAV sur la machine, il devient un oscillateur
+- Filtres VCF TYPE-JP / TYPE-M / TYPE-P, enveloppes Roland, 2 LFO, 2 Step LFO, Unison, MATRIX
+- 30 sons ANKS : SHIFT + SOUND → LIBRARY
 
-Livré sans banque de sons : charge tes propres samples.
+**Batterie (piste DRUM)**
+- 3 couches de samples par instrument avec fondu de vélocité
+- Enveloppes de pitch, filtre et ampli, Voice et Env Mode
+- Kit ANKS de 16 sons, sauvegarde de tes kits
+
+Livré sans banque de sons commerciale : les sons ANKS sont fabriqués par synthèse, le reste vient de tes samples.

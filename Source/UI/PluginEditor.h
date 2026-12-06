@@ -94,7 +94,13 @@ namespace mcr7::ui
         void comingSoon (const juce::String& what, const juce::String& version);
 
         // fichiers
-        void chooseSample (int t, int inst);
+        void chooseSample (int t, int inst, int layer);
+        void choosePcm (int t, int partial);
+        void saveToneFile();
+        void loadToneFile();
+        void saveKitFile();
+        void loadKitFile();
+        juce::File userFolder (const juce::String& sub) const;
         void saveProjectAs();
         void loadProject();
         void loadProjectFile (const juce::File& f);
@@ -136,6 +142,8 @@ namespace mcr7::ui
         Bank bank = Bank::Sound;
         int page = 0;
         int stepSel = -1;           // pas en cours d'edition (STEP EDIT)
+        int selPartial = 0;         // partial edite (TONE EDIT)
+        int selLayer = 0;           // couche editee (KIT EDIT)
         bool clearLatch = false;
         bool copyPending = false;
         int copyTrack = 0, copyClip = 0;

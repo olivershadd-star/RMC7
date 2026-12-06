@@ -58,6 +58,7 @@ namespace mcr7::ui
         std::vector<juce::Rectangle<int>> tabAreas;
         std::vector<std::pair<int, juce::Rectangle<int>>> rowAreas;
         int scroll = 0;
+        int tabStart = 0;
         static constexpr int kVisibleRows = 6;
     };
 }

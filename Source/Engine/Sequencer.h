@@ -69,7 +69,8 @@ namespace mcr7
         struct Pending
         {
             bool used = false;
-            bool off = true;  // true = note off TONE, false = declenchement DRUM (sous-pas)
+            bool off = true;  // true = fin de note, false = declenchement DRUM (sous-pas)
+            bool drum = false;
             int8_t track = 0;
             int16_t a = 0, b = 0;
             double ppq = 0.0;
@@ -80,7 +81,7 @@ namespace mcr7
         void stopPlayback();
         void applyQueued();
         void sequenceRange (double p0, double p1, double samplesPerQuarter, int sampleBase);
-        void schedule (bool off, int track, int a, int b, double ppq);
+        void schedule (bool off, int track, int a, int b, double ppq, bool drum = false);
         int  mapStep (int track, const Clip& clip, long long k);
         void liveNoteOn  (int track, int note, int vel, double ppq, int sample);
         void liveNoteOff (int track, int note, double ppq, int sample);

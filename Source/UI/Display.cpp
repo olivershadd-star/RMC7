@@ -159,17 +159,42 @@ namespace mcr7::ui
         g.setFont (screenFont (13.0f, true));
         g.drawText (m.title, r.removeFromTop (18), juce::Justification::centredLeft);
 
-        // onglets
+        // onglets (la barre defile pour garder l'onglet choisi visible)
         tabAreas.clear();
         if (m.tabs.size() > 1)
         {
             auto tabs = r.removeFromTop (18);
             g.setFont (screenFont (11.0f, true));
-            int x = tabs.getX();
-            for (int i = 0; i < (int) m.tabs.size(); ++i)
+            const int nTabs = (int) m.tabs.size();
+            auto tabW = [&] (int i) { return juce::jmax (34, (int) (m.tabs[(size_t) i].name.length() * 7.2f) + 10); };
+
+            if (m.tab < tabStart) tabStart = m.tab;
+            auto fits = [&] (int from)
             {
-                const auto& name = m.tabs[(size_t) i].name;
-                const int tw = juce::jmax (34, (int) (name.length() * 7.2f) + 10);
+                int w = from > 0 ? 12 : 0;
+                for (int i = from; i <= m.tab; ++i) w += tabW (i) + 2;
+                return w <= tabs.getWidth() - 12;
+            };
+            while (tabStart < m.tab && ! fits (tabStart)) ++tabStart;
+            tabStart = juce::jlimit (0, nTabs - 1, tabStart);
+
+            tabAreas.assign ((size_t) nTabs, {});
+            int x = tabs.getX();
+            if (tabStart > 0)
+            {
+                g.setColour (dim);
+                g.drawText ("<", x, tabs.getY(), 10, tabs.getHeight(), juce::Justification::centred);
+                x += 12;
+            }
+            for (int i = tabStart; i < nTabs; ++i)
+            {
+                const int tw = tabW (i);
+                if (x + tw > tabs.getRight() - 12 && i > m.tab)
+                {
+                    g.setColour (dim);
+                    g.drawText (">", tabs.getRight() - 10, tabs.getY(), 10, tabs.getHeight(), juce::Justification::centred);
+                    break;
+                }
                 juce::Rectangle<int> tr (x, tabs.getY(), tw, tabs.getHeight());
                 if (i == m.tab)
                 {
@@ -179,8 +204,8 @@ namespace mcr7::ui
                 }
                 else
                     g.setColour (dim);
-                g.drawText (name, tr, juce::Justification::centred);
-                tabAreas.push_back (tr);
+                g.drawText (m.tabs[(size_t) i].name, tr, juce::Justification::centred);
+                tabAreas[(size_t) i] = tr;
                 x += tw + 2;
             }
         }
@@ -233,8 +258,15 @@ namespace mcr7::ui
         if (menu == nullptr)
             return;
 
+        // clic sur les fleches : onglet precedent / suivant
+        if (! tabAreas.empty() && e.getPosition().y < 50 && e.getPosition().y > 24)
+        {
+            if (e.getPosition().x < 30 && tabStart > 0) { if (onTabClicked) onTabClicked (juce::jmax (0, menu->tab - 1)); return; }
+            if (e.getPosition().x > getWidth() - 24)    { if (onTabClicked) onTabClicked (juce::jmin ((int) menu->tabs.size() - 1, menu->tab + 1)); return; }
+        }
+
         for (int i = 0; i < (int) tabAreas.size(); ++i)
-            if (tabAreas[(size_t) i].contains (e.getPosition()))
+            if (! tabAreas[(size_t) i].isEmpty() && tabAreas[(size_t) i].contains (e.getPosition()))
             {
                 if (onTabClicked) onTabClicked (i);
                 return;

@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Core/Presets.h"
 
 namespace mcr7::ui
 {
@@ -524,7 +525,7 @@ namespace mcr7::ui
             const int inst = juce::jlimit (0, kDrumInsts - 1, selInst() + delta);
             engine.selectedInst[(size_t) t].store (inst);
             bindKnobs();
-            auto* s = track (t).insts[(size_t) inst].sample.load();
+            auto* s = track (t).insts[(size_t) inst].firstSample();
             display.showPopup ("INST " + two (inst + 1), s != nullptr ? s->name : "(vide)", 800);
             return;
         }
@@ -586,8 +587,8 @@ namespace mcr7::ui
         KnobBinding b;
         b.name = name;
         b.min = toneDefs[param].min; b.max = toneDefs[param].max;
-        b.get = [this, param] { return track (selTrack()).tone.get (param); };
-        b.set = [this, param] (int v) { track (selTrack()).tone.set (toneDefs, param, v); };
+        b.get = [this, param] { return track (selTrack()).tone.common.get (param); };
+        b.set = [this, param] (int v) { track (selTrack()).tone.set (param, v); };
         b.format = [param] (int v) { return formatParam (toneDefs[param], v); };
         return b;
     }
@@ -672,16 +673,16 @@ namespace mcr7::ui
             switch (bank)
             {
                 case Bank::Sound:
-                    knobBindings = { makeToneKnob (ToneP::AenvA, "ATTACK"), makeToneKnob (ToneP::AenvD, "DECAY"),
-                                     makeToneKnob (ToneP::AenvR, "RELEASE"), makeToneKnob (ToneP::Coarse, "PITCH") };
+                    knobBindings = { makeToneKnob (ToneP::AttackOfs, "ATTACK"), makeToneKnob (ToneP::DecayOfs, "DECAY"),
+                                     makeToneKnob (ToneP::ReleaseOfs, "RELEASE"), makeToneKnob (ToneP::Coarse, "PITCH") };
                     break;
                 case Bank::Filter:
-                    knobBindings = { makeToneKnob (ToneP::Cutoff, "CUTOFF"), makeToneKnob (ToneP::Reso, "RESO"),
-                                     makeToneKnob (ToneP::FenvDepth, "ENV DEPTH"), makeToneKnob (ToneP::FenvD, "ENV DECAY") };
+                    knobBindings = { makeToneKnob (ToneP::CutoffOfs, "CUTOFF"), makeToneKnob (ToneP::ResoOfs, "RESO"),
+                                     makeToneKnob (ToneP::FenvDepthOfs, "ENV DEPTH"), makeToneKnob (ToneP::Xmod12, "XMOD 1-2") };
                     break;
                 case Bank::Mod:
-                    knobBindings = { makeToneKnob (ToneP::LfoRate, "LFO RATE"), makeToneKnob (ToneP::LfoPitch, "PITCH DPT"),
-                                     makeToneKnob (ToneP::LfoFilter, "FILTER DPT"), makeToneKnob (ToneP::LfoAmp, "AMP DPT") };
+                    knobBindings = { makeToneKnob (ToneP::LfoRateOfs, "LFO RATE"), makeToneKnob (ToneP::LfoPitchOfs, "PITCH DPT"),
+                                     makeToneKnob (ToneP::LfoFilterOfs, "FILTER DPT"), makeToneKnob (ToneP::LfoAmpOfs, "AMP DPT") };
                     break;
                 case Bank::Fx:
                     knobBindings = { makeMixKnob (TrackP::RevSend, "REV SEND"), makeMixKnob (TrackP::DlySend, "DLY SEND"),
@@ -694,15 +695,16 @@ namespace mcr7::ui
             switch (bank)
             {
                 case Bank::Sound:
-                    knobBindings = { makeDrumKnob (DrumP::Coarse, "PITCH"), makeDrumKnob (DrumP::Fine, "FINE"),
-                                     makeDrumKnob (DrumP::Decay, "DECAY"), makeDrumKnob (DrumP::Level, "INST LEVEL") };
+                    knobBindings = { makeDrumKnob (DrumP::Coarse, "PITCH"), makeDrumKnob (DrumP::AenvA, "ATTACK"),
+                                     makeDrumKnob (DrumP::AenvD, "DECAY"), makeDrumKnob (DrumP::Level, "INST LEVEL") };
                     break;
                 case Bank::Filter:
                     knobBindings = { makeDrumKnob (DrumP::Cutoff, "CUTOFF"), makeDrumKnob (DrumP::Reso, "RESO"),
-                                     makeDrumKnob (DrumP::VelSens, "VELO SENS"), makeDrumKnob (DrumP::Pan, "INST PAN") };
+                                     makeDrumKnob (DrumP::FenvDepth, "ENV DEPTH"), makeDrumKnob (DrumP::FltType, "FLT TYPE") };
                     break;
                 case Bank::Mod:
-                    knobBindings = { makeDrumKnob (DrumP::MuteGrp, "MUTE GRP"), {}, {}, {} };
+                    knobBindings = { makeDrumKnob (DrumP::PenvDepth, "PENV DEPTH"), makeDrumKnob (DrumP::PenvD, "PENV DECAY"),
+                                     makeDrumKnob (DrumP::Pan, "INST PAN"), makeDrumKnob (DrumP::MuteGrp, "MUTE GRP") };
                     break;
                 case Bank::Fx:
                     knobBindings = { makeMixKnob (TrackP::RevSend, "REV SEND"), makeMixKnob (TrackP::DlySend, "DLY SEND"),
@@ -890,7 +892,7 @@ namespace mcr7::ui
             {
                 if (isDrum (t))
                 {
-                    auto* s = tr.insts[(size_t) i].sample.load();
+                    auto* s = tr.insts[(size_t) i].firstSample();
                     p.label = s != nullptr ? s->name : juce::String ("-");
                     p.brightness = s != nullptr ? 0.3f : 0.05f;
                     if (i == selInst()) { p.brightness = 0.6f; p.outline = true; }
@@ -934,15 +936,14 @@ namespace mcr7::ui
 
             if (isDrum (t))
             {
-                auto* s = tr.insts[(size_t) engine.selectedInst[(size_t) t].load()].sample.load();
+                auto* s = tr.insts[(size_t) engine.selectedInst[(size_t) t].load()].firstSample();
                 ht.sound = "INST " + two (engine.selectedInst[(size_t) t].load() + 1) + (s != nullptr ? " " + s->name : "");
             }
             else
             {
-                const int osc = tr.tone.get (ToneP::OscType);
-                ht.sound = osc == Choices::OscVA ? formatParam (toneDefs[ToneP::VaWave], tr.tone.get (ToneP::VaWave))
-                                                 : formatParam (toneDefs[ToneP::OscType], osc);
-                ht.sound << " " << formatParam (toneDefs[ToneP::MonoPoly], tr.tone.get (ToneP::MonoPoly));
+                ht.sound = tr.tone.name.substring (0, 10) + " ";
+                for (int p = 0; p < kNumPartials; ++p)
+                    ht.sound << (tr.tone.getP (p, PartialP::Switch) == 1 ? juce::String (p + 1) : juce::String ("-"));
             }
         }
 
@@ -1021,17 +1022,92 @@ namespace mcr7::ui
         auto& tone = track (t).tone;
         auto m = std::make_unique<Menu>();
         m->title = "TONE EDIT  TRACK " + juce::String (t + 1);
-        for (auto* pg : { "SOUND", "OSC", "PENV", "FILTER", "FENV", "AMP", "AENV", "LFO" })
-            m->tabs.push_back (pageFromDefs (pg, tone, toneDefs));
 
-        MenuTab tools;
-        tools.name = "INIT";
-        tools.items.push_back (actionItem ("INIT TONE (son de base)", [this, t]
+        // reglages communs
+        for (auto* pg : { "SOUND", "STRUCT", "UNISON" })
+            m->tabs.push_back (pageFromDefs (pg, tone.common, toneDefs));
+
+        // pages d'un partial : la premiere ligne choisit le partial, les suivantes suivent ce choix
+        auto partialPage = [this] (const juce::String& page)
         {
-            track (t).tone.reset (toneDefs);
-            display.showPopup ("TONE", "INITIALISE");
-        }));
-        m->tabs.push_back (std::move (tools));
+            MenuTab tab;
+            tab.name = page;
+
+            MenuItem pick;
+            pick.label = "PARTIAL";
+            pick.value = [this]
+            {
+                auto& tn = track (selTrack()).tone;
+                juce::String txt = juce::String (selPartial + 1) + "   [";
+                for (int p = 0; p < kNumPartials; ++p)
+                    txt << (tn.getP (p, PartialP::Switch) == 1 ? juce::String (p + 1) : juce::String ("-"));
+                return txt + "]";
+            };
+            pick.change = [this] (int d) { selPartial = juce::jlimit (0, kNumPartials - 1, selPartial + d); };
+            tab.items.push_back (pick);
+
+            for (int i = 0; i < PartialP::Count; ++i)
+            {
+                if (page != partialDefs[i].page) continue;
+                MenuItem it;
+                it.label = partialDefs[i].name;
+                it.value = [this, i] { return formatParam (partialDefs[i], track (selTrack()).tone.getP (selPartial, i)); };
+                it.change = [this, i] (int d)
+                {
+                    auto& tn = track (selTrack()).tone;
+                    tn.setP (selPartial, i, tn.getP (selPartial, i) + d);
+                };
+                const int range = partialDefs[i].max - partialDefs[i].min;
+                it.coarseStep = range > 300 ? 16 : (range > 60 ? 4 : 1);
+                tab.items.push_back (it);
+            }
+
+            if (page == "OSC")
+            {
+                tab.items.push_back (infoItem ("PCM Sample", [this]
+                {
+                    auto* s = track (selTrack()).tone.pcm[(size_t) selPartial].load();
+                    return s != nullptr ? s->name : juce::String ("(aucun)");
+                }));
+                tab.items.push_back (actionItem ("LOAD PCM SAMPLE...", [this] { choosePcm (selTrack(), selPartial); }));
+                tab.items.push_back (actionItem ("COPIER VERS LES AUTRES PARTIALS", [this]
+                {
+                    auto& tn = track (selTrack()).tone;
+                    for (int p = 0; p < kNumPartials; ++p)
+                        if (p != selPartial)
+                        {
+                            const int sw = tn.getP (p, PartialP::Switch);
+                            tn.partials[(size_t) p].copyFrom (tn.partials[(size_t) selPartial]);
+                            tn.setP (p, PartialP::Switch, sw);
+                        }
+                    display.showPopup ("PARTIAL " + juce::String (selPartial + 1), "COPIE");
+                }));
+            }
+            return tab;
+        };
+
+        for (auto* pg : { "OSC", "PITCH", "FILTER", "FENV", "AMP", "AENV", "LFO1", "LFO2", "STEP1", "STEP2", "EQ", "RANGE" })
+            m->tabs.push_back (partialPage (pg));
+
+        m->tabs.push_back (pageFromDefs ("MATRIX", tone.common, toneDefs));
+        m->tabs.push_back (pageFromDefs ("OFFSET", tone.common, toneDefs));
+
+        // banque de sons ANKS + fichiers
+        MenuTab lib;
+        lib.name = "LIBRARY";
+        lib.items.push_back (infoItem ("Son actuel", [this] { return track (selTrack()).tone.name; }));
+        lib.items.push_back (actionItem ("SAVE TONE...", [this] { saveToneFile(); }));
+        lib.items.push_back (actionItem ("LOAD TONE...", [this] { loadToneFile(); }));
+        for (int i = 0; i < numTonePresets(); ++i)
+        {
+            const juce::String label = juce::String (tonePresetCategory (i)).paddedRight (' ', 5) + " " + tonePresetName (i);
+            lib.items.push_back (actionItem (label, [this, i]
+            {
+                applyTonePreset (track (selTrack()).tone, i);
+                display.showPopup ("TONE", tonePresetName (i));
+            }));
+        }
+        m->tabs.push_back (std::move (lib));
 
         openMenu (std::move (m), [this] { if (isDrum (selTrack())) openKitEdit(); else openToneEdit(); });
     }
@@ -1042,58 +1118,107 @@ namespace mcr7::ui
         auto m = std::make_unique<Menu>();
         m->title = "KIT EDIT  TRACK " + juce::String (t + 1);
 
-        MenuTab inst;
-        inst.name = "INST";
-
-        MenuItem pick;
-        pick.label = "Instrument";
-        pick.value = [this] { return two (selInst() + 1); };
-        pick.change = [this] (int d)
+        auto instPicker = [this]
         {
-            engine.selectedInst[(size_t) selTrack()].store (juce::jlimit (0, kDrumInsts - 1, selInst() + d));
-            bindKnobs();
+            MenuItem pick;
+            pick.label = "INST";
+            pick.value = [this]
+            {
+                auto* s = track (selTrack()).insts[(size_t) selInst()].firstSample();
+                return two (selInst() + 1) + "  " + (s != nullptr ? s->name : juce::String ("(vide)"));
+            };
+            pick.change = [this] (int d)
+            {
+                engine.selectedInst[(size_t) selTrack()].store (juce::jlimit (0, kDrumInsts - 1, selInst() + d));
+                bindKnobs();
+            };
+            return pick;
         };
-        inst.items.push_back (pick);
 
-        inst.items.push_back (infoItem ("Sample", [this]
+        // pages de l'instrument choisi (relues a chaque affichage)
+        auto instPage = [this, instPicker] (const juce::String& page)
         {
-            auto* s = track (selTrack()).insts[(size_t) selInst()].sample.load();
+            MenuTab tab;
+            tab.name = page;
+            tab.items.push_back (instPicker());
+            for (int i = 0; i < DrumP::Count; ++i)
+            {
+                if (page != drumDefs[i].page) continue;
+                MenuItem it;
+                it.label = drumDefs[i].name;
+                it.value = [this, i] { return formatParam (drumDefs[i], track (selTrack()).insts[(size_t) selInst()].p.get (i)); };
+                it.change = [this, i] (int d)
+                {
+                    auto& p = track (selTrack()).insts[(size_t) selInst()].p;
+                    p.set (drumDefs, i, p.get (i) + d);
+                };
+                it.coarseStep = (drumDefs[i].max - drumDefs[i].min) > 300 ? 16 : 1;
+                tab.items.push_back (it);
+            }
+            return tab;
+        };
+
+        m->tabs.push_back (instPage ("INST"));
+
+        // couches (WMT 1-3)
+        MenuTab wave;
+        wave.name = "WAVE";
+        wave.items.push_back (instPicker());
+        MenuItem lpick;
+        lpick.label = "WAVE (couche)";
+        lpick.value = [this] { return juce::String (selLayer + 1) + " / 3"; };
+        lpick.change = [this] (int d) { selLayer = juce::jlimit (0, kNumLayers - 1, selLayer + d); };
+        wave.items.push_back (lpick);
+        wave.items.push_back (infoItem ("Sample", [this]
+        {
+            auto* s = track (selTrack()).insts[(size_t) selInst()].layers[(size_t) selLayer].sample.load();
             return s != nullptr ? s->name : juce::String ("(vide)");
         }));
-        inst.items.push_back (actionItem ("LOAD SAMPLE...", [this] { chooseSample (selTrack(), selInst()); }));
-        inst.items.push_back (actionItem ("CLEAR SAMPLE", [this]
+        wave.items.push_back (actionItem ("LOAD SAMPLE...", [this] { chooseSample (selTrack(), selInst(), selLayer); }));
+        wave.items.push_back (actionItem ("CLEAR SAMPLE", [this]
         {
-            project.clearDrumSample (selTrack(), selInst());
-            display.showPopup ("INST " + two (selInst() + 1), "VIDE");
+            project.clearDrumSample (selTrack(), selInst(), selLayer);
+            display.showPopup ("WAVE " + juce::String (selLayer + 1), "VIDE");
         }));
-
-        // parametres de l'instrument choisi (relus a chaque affichage)
-        for (int i = 0; i < DrumP::Count; ++i)
+        for (int i = 0; i < LayerP::Count; ++i)
         {
             MenuItem it;
-            it.label = drumDefs[i].name;
-            it.value = [this, i] { return formatParam (drumDefs[i], track (selTrack()).insts[(size_t) selInst()].p.get (i)); };
+            it.label = layerDefs[i].name;
+            it.value = [this, i] { return formatParam (layerDefs[i], track (selTrack()).insts[(size_t) selInst()].layers[(size_t) selLayer].p.get (i)); };
             it.change = [this, i] (int d)
             {
-                auto& p = track (selTrack()).insts[(size_t) selInst()].p;
-                p.set (drumDefs, i, p.get (i) + d);
+                auto& p = track (selTrack()).insts[(size_t) selInst()].layers[(size_t) selLayer].p;
+                p.set (layerDefs, i, p.get (i) + d);
             };
-            it.coarseStep = (drumDefs[i].max - drumDefs[i].min) > 300 ? 16 : 1;
-            inst.items.push_back (it);
+            it.coarseStep = (layerDefs[i].max - layerDefs[i].min) > 300 ? 16 : 1;
+            wave.items.push_back (it);
         }
-        m->tabs.push_back (std::move (inst));
+        m->tabs.push_back (std::move (wave));
+
+        for (auto* pg : { "PENV", "FILTER", "FENV", "AENV" })
+            m->tabs.push_back (instPage (pg));
 
         MenuTab kit;
         kit.name = "KIT";
-        kit.items.push_back (actionItem ("KIT DE BASE (sons de synthese)", [this, t]
+        kit.items.push_back (infoItem ("Kit", [this] { return track (selTrack()).kitName; }));
+        kit.items.push_back (actionItem ("SAVE KIT...", [this] { saveKitFile(); }));
+        kit.items.push_back (actionItem ("LOAD KIT...", [this] { loadKitFile(); }));
+        kit.items.push_back (actionItem ("KIT ANKS (sons de synthese)", [this, t]
         {
             project.loadDefaultKit (t);
-            display.showPopup ("KIT", "KIT DE BASE");
+            display.showPopup ("KIT", "KIT ANKS");
         }));
         kit.items.push_back (actionItem ("VIDER LE KIT", [this, t]
         {
             for (int i = 0; i < kDrumInsts; ++i) project.clearDrumSample (t, i);
             display.showPopup ("KIT", "VIDE");
+        }));
+        kit.items.push_back (actionItem ("COPIER L'INST VERS TOUS LES PADS", [this, t]
+        {
+            const auto& src = track (t).insts[(size_t) selInst()].p;
+            for (int i = 0; i < kDrumInsts; ++i)
+                if (i != selInst()) track (t).insts[(size_t) i].p.copyFrom (src);
+            display.showPopup ("KIT", "REGLAGES COPIES");
         }));
         kit.items.push_back (infoItem ("Astuce", [] { return juce::String ("glisse un WAV sur un pad"); }));
         m->tabs.push_back (std::move (kit));
@@ -1118,7 +1243,7 @@ namespace mcr7::ui
             if (nt == track (t).type.load()) return;
             UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
             track (t).type.store (nt);
-            if (nt == Choices::TrackDrum && track (t).insts[0].sample.load() == nullptr)
+            if (nt == Choices::TrackDrum && ! track (t).insts[0].hasSound())
                 project.loadDefaultKit (t);
             bindKnobs();
         };
@@ -1293,21 +1418,110 @@ namespace mcr7::ui
     }
 
     // ===================================================================== fichiers
-    void MCR7Editor::chooseSample (int t, int inst)
+    juce::File MCR7Editor::userFolder (const juce::String& sub) const
     {
-        chooser = std::make_unique<juce::FileChooser> ("Choisir un sample pour l'instrument " + juce::String (inst + 1),
+        auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("MCR7").getChildFile (sub);
+        dir.createDirectory();
+        return dir;
+    }
+
+    void MCR7Editor::chooseSample (int t, int inst, int layer)
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Sample pour l'instrument " + juce::String (inst + 1) + ", couche " + juce::String (layer + 1),
                                                        juce::File::getSpecialLocation (juce::File::userMusicDirectory),
                                                        "*.wav;*.aif;*.aiff;*.flac;*.ogg");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                              [this, t, inst] (const juce::FileChooser& fc)
+                              [this, t, inst, layer] (const juce::FileChooser& fc)
         {
             const auto f = fc.getResult();
             if (! f.existsAsFile()) return;
             juce::String err;
-            if (project.loadDrumSample (t, inst, f, err))
-                display.showPopup ("INST " + two (inst + 1), f.getFileNameWithoutExtension().toUpperCase().substring (0, 12));
+            if (project.loadDrumSample (t, inst, f, err, layer))
+                display.showPopup ("INST " + two (inst + 1) + " WAVE " + juce::String (layer + 1),
+                                   f.getFileNameWithoutExtension().toUpperCase().substring (0, 12));
             else
                 display.showPopup ("ERREUR", err, 1600);
+        });
+    }
+
+    void MCR7Editor::choosePcm (int t, int partial)
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Sample PCM pour le partial " + juce::String (partial + 1),
+                                                       juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                                                       "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this, t, partial] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult();
+            if (! f.existsAsFile()) return;
+            juce::String err;
+            if (project.loadPcmSample (t, partial, f, err))
+                display.showPopup ("PARTIAL " + juce::String (partial + 1) + " PCM", f.getFileNameWithoutExtension().toUpperCase().substring (0, 12));
+            else
+                display.showPopup ("ERREUR", err, 1600);
+        });
+    }
+
+    void MCR7Editor::saveToneFile()
+    {
+        const int t = selTrack();
+        chooser = std::make_unique<juce::FileChooser> ("Enregistrer le son",
+                                                       userFolder ("Tones").getChildFile (juce::File::createLegalFileName (track (t).tone.name) + ".mcr7tone"),
+                                                       "*.mcr7tone");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, t] (const juce::FileChooser& fc)
+        {
+            auto f = fc.getResult();
+            if (f == juce::File()) return;
+            f = f.withFileExtension ("mcr7tone");
+            track (t).tone.name = f.getFileNameWithoutExtension().toUpperCase().substring (0, 16);
+            display.showPopup ("SAVE TONE", project.saveTone (t, f) ? "ENREGISTRE" : "ECHEC", 1300);
+        });
+    }
+
+    void MCR7Editor::loadToneFile()
+    {
+        const int t = selTrack();
+        chooser = std::make_unique<juce::FileChooser> ("Charger un son", userFolder ("Tones"), "*.mcr7tone");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this, t] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult();
+            if (! f.existsAsFile()) return;
+            display.showPopup ("LOAD TONE", project.loadTone (t, f) ? track (t).tone.name : "FICHIER ILLISIBLE", 1300);
+        });
+    }
+
+    void MCR7Editor::saveKitFile()
+    {
+        const int t = selTrack();
+        chooser = std::make_unique<juce::FileChooser> ("Enregistrer le kit",
+                                                       userFolder ("Kits").getChildFile (juce::File::createLegalFileName (track (t).kitName) + ".mcr7kit"),
+                                                       "*.mcr7kit");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, t] (const juce::FileChooser& fc)
+        {
+            auto f = fc.getResult();
+            if (f == juce::File()) return;
+            f = f.withFileExtension ("mcr7kit");
+            track (t).kitName = f.getFileNameWithoutExtension().toUpperCase().substring (0, 16);
+            display.showPopup ("SAVE KIT", project.saveKit (t, f) ? "ENREGISTRE" : "ECHEC", 1300);
+        });
+    }
+
+    void MCR7Editor::loadKitFile()
+    {
+        const int t = selTrack();
+        chooser = std::make_unique<juce::FileChooser> ("Charger un kit", userFolder ("Kits"), "*.mcr7kit");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this, t] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult();
+            if (! f.existsAsFile()) return;
+            UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
+            display.showPopup ("LOAD KIT", project.loadKit (t, f) ? track (t).kitName : "FICHIER ILLISIBLE", 1300);
         });
     }
 
@@ -1375,7 +1589,8 @@ namespace mcr7::ui
         for (auto& f : files)
         {
             const auto ext = juce::File (f).getFileExtension().toLowerCase();
-            if (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac" || ext == ".ogg" || ext == ".mcr7")
+            if (ext == ".wav" || ext == ".aif" || ext == ".aiff" || ext == ".flac" || ext == ".ogg"
+                || ext == ".mcr7" || ext == ".mcr7tone" || ext == ".mcr7kit")
                 return true;
         }
         return false;
@@ -1393,9 +1608,26 @@ namespace mcr7::ui
         }
 
         const int t = selTrack();
+
+        if (first.hasFileExtension ("mcr7tone"))
+        {
+            display.showPopup ("LOAD TONE", project.loadTone (t, first) ? track (t).tone.name : "ECHEC", 1300);
+            return;
+        }
+        if (first.hasFileExtension ("mcr7kit"))
+        {
+            display.showPopup ("LOAD KIT", project.loadKit (t, first) ? track (t).kitName : "ECHEC", 1300);
+            return;
+        }
+
         if (! isDrum (t))
         {
-            display.showPopup ("SAMPLE", "choisis une piste DRUM", 1500);
+            // piste TONE : le sample devient l'oscillateur PCM du partial choisi
+            juce::String err;
+            if (project.loadPcmSample (t, selPartial, first, err))
+                display.showPopup ("PARTIAL " + juce::String (selPartial + 1) + " PCM", first.getFileNameWithoutExtension().toUpperCase().substring (0, 12), 1300);
+            else
+                display.showPopup ("ERREUR", err, 1500);
             return;
         }
 

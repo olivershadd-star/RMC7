@@ -36,6 +36,7 @@ Tu veux juste l'essayer sans Ableton ? Lance **`MCR7.exe`** (application autonom
 | Enregistrer en jouant | **REC** puis **PLAY**, et joue sur les pads ou ton clavier MIDI. |
 | Changer de clip | **CLIP** → touche un pad. Le changement se fait à la mesure suivante. |
 | Régler le son | **SOUND / FILTER / MOD / FX** choisissent ce que font les boutons **C1-C4**. |
+| Changer de son | **SHIFT + SOUND** → onglet **LIBRARY** → choisis un son ANKS (clic sur VALUE pour valider). |
 | Éditer un pas | **SHIFT + pad** en mode SEQ → C1-C4 = NOTE / VEL / STA / LEN (TONE) ou VEL / STA / MTE / SUB (DRUM). |
 | Charger un sample | Piste DRUM : glisse un fichier WAV sur un pad. Ou **SHIFT + SOUND** → LOAD SAMPLE. |
 | Enregistrer le projet | **SHIFT + TEMPO** (WRITE). Le projet est aussi sauvé avec ton set Ableton. |
@@ -63,22 +64,37 @@ Dans un menu : **VALUE** change la valeur, la molette sur l'écran déplace le c
 
 ---
 
-## Ce que contient la v0.1
+## Ce que contient la machine (v0.2)
 
-- 4 pistes, 16 clips par piste, jusqu'à 128 pas par clip (Scale, Mode, Shuffle, Transpose).
-- Piste **TONE** : synthé analogique virtuel (9 formes d'onde, SuperSAW, bruit), filtre LPF/BPF/HPF/PKG en -12 ou -24 dB, enveloppes, LFO, portamento, mono/poly.
-- Piste **DRUM** : 16 instruments à samples, accord, decay, filtre, mute groups.
-- Séquenceur avec probabilité (MTE), sous-pas (SUB), décalage (STA), enregistrement en direct quantifié.
-- Reverb et Delay globaux en envoi.
-- Suivi du tempo et du transport d'Ableton.
+**Piste TONE : le synthé, organisé comme ZEN-Core**
+- Jusqu'à **4 partials** par son. Chacun a son oscillateur (VA 9 formes, SuperSAW, NOISE ou **PCM** avec ton propre sample), son pitch, son filtre, son ampli, 2 LFO, 2 Step LFO et un EQ.
+- **STRUCTURE** des paires 1-2 et 3-4 : SYNC, RING, XMOD, XMOD2.
+- Filtre **TVF** (LPF, BPF, HPF, PKG) ou **VCF** (TYPE-JP, TYPE-M, TYPE-P en -12/-18/-24 dB), plus un HPF séparé.
+- Enveloppes à la Roland (T1-T4, L0-L4) pour le pitch, le filtre et l'ampli.
+- Unison 2 à 8 voix, zones de clavier et de vélocité par partial, Analog Feel.
+- **MATRIX** : vélocité, molette, aftertouch, CC74, note ou pitch bend vers 12 destinations.
+- Les boutons C1-C4 agissent sur tout le son à la fois (décalages de cutoff, résonance, enveloppes, LFO).
+- **Banque ANKS** de 30 sons originaux (basses, leads, nappes, claviers, effets) + sauvegarde de tes sons (`.mcr7tone`).
 
-La suite est prévue dans [CHANGELOG.md](CHANGELOG.md) : v0.2 (moteur complet à 4 partials, premiers effets), v0.3 (Looper, Scatter, accords, arpégiateur), v0.4 (tous les effets), v1.0, puis une version 8 pistes.
+**Piste DRUM : les instruments**
+- 16 instruments, chacun avec **3 couches** de samples (WAVE 1-3) : fondu selon la vélocité, accord, niveau, pan, début/fin, reverse, gain.
+- Enveloppes de pitch, de filtre et d'ampli, filtre multimode, Voice MULTI/SINGLE, Env Mode NO-SUS/SUSTAIN, mute groups.
+- **Kit ANKS** de 16 sons fabriqués par synthèse + sauvegarde de tes kits (`.mcr7kit`).
+
+**Séquenceur et projet**
+- 4 pistes, 16 clips par piste, jusqu'à 128 pas (Scale, Mode, Shuffle, Transpose).
+- STEP EDIT : probabilité (MTE), sous-pas (SUB), décalage (STA), longueur.
+- Enregistrement en direct quantifié, Reverb et Delay globaux, suivi du tempo d'Ableton.
+
+**Glisser-déposer** : un WAV sur un pad de batterie le charge ; sur une piste TONE il devient l'oscillateur PCM du partial choisi. Les fichiers `.mcr7`, `.mcr7tone` et `.mcr7kit` se chargent aussi en les glissant sur la machine.
+
+La suite est prévue dans [CHANGELOG.md](CHANGELOG.md) : v0.3 (premiers effets à fort impact, MOTION), v0.4 (Looper, Scatter, accords, arpégiateur), puis v1.0 et une version 8 pistes.
 
 ---
 
 ## Compiler soi-même (pour les curieux)
 
-Il faut CMake 3.22+ et Visual Studio 2022 (ou GCC/Clang sous Linux). JUCE est téléchargé automatiquement.
+Il faut CMake 3.22+ et Visual Studio (ou GCC/Clang sous Linux). JUCE est téléchargé automatiquement.
 
 ```
 cmake -S . -B build

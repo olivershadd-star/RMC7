@@ -177,6 +177,8 @@ namespace mcr7
         const bool drum = project.tracks[(size_t) t].type.load() == Choices::TrackDrum;
         if (! drum)
             events.push_back ({ sample, 0, (int8_t) t, (int16_t) juce::jlimit (0, 127, note), 0, false });
+        else if (juce::isPositiveAndBelow (note, kDrumInsts))
+            events.push_back ({ sample, 0, (int8_t) t, (int16_t) note, 0, true });
 
         if (running)
             recordNoteOff (t, note, ppq);
@@ -292,12 +294,12 @@ namespace mcr7
         }
     }
 
-    void MachineEngine::schedule (bool off, int t, int a, int b, double ppq)
+    void MachineEngine::schedule (bool off, int t, int a, int b, double ppq, bool drum)
     {
         for (auto& pe : pending)
             if (! pe.used)
             {
-                pe.used = true; pe.off = off; pe.track = (int8_t) t;
+                pe.used = true; pe.off = off; pe.drum = drum; pe.track = (int8_t) t;
                 pe.a = (int16_t) a; pe.b = (int16_t) b; pe.ppq = ppq;
                 return;
             }
@@ -379,7 +381,9 @@ namespace mcr7
                         const int sub = juce::jlimit (1, 3, (int) c.sub.load());
                         events.push_back ({ toSample (tt), 1, (int8_t) t, (int16_t) i, (int16_t) vel, true });
                         for (int j = 1; j < sub; ++j)
-                            schedule (false, t, i, vel, tt + j * dur / sub);
+                            schedule (false, t, i, vel, tt + j * dur / sub, true);
+                        // fin de note (utile en Env Mode SUSTAIN) : un pas plus tard
+                        schedule (true, t, i, 0, tt + dur * 0.98, true);
                     }
                 }
             }
@@ -393,7 +397,7 @@ namespace mcr7
 
             pe.used = false;
             const int s = pe.ppq < r0 ? base : toSample (pe.ppq);
-            if (pe.off) events.push_back ({ s, 0, pe.track, pe.a, 0, false });
+            if (pe.off) events.push_back ({ s, 0, pe.track, pe.a, 0, pe.drum });
             else        events.push_back ({ s, 1, pe.track, pe.a, pe.b, true });
         }
     }
@@ -406,7 +410,9 @@ namespace mcr7
             if (e.isDrum) drums[t].trigger (e.a, e.b);
             else          tones[t].noteOn (e.a, e.b);
         }
-        else if (! e.isDrum)
+        else if (e.isDrum)
+            drums[t].release (e.a);
+        else
             tones[t].noteOff (e.a);
     }
 
@@ -474,6 +480,14 @@ namespace mcr7
             }
             else if (m.isPitchWheel())
                 tones[(size_t) sel].pitchBend ((float) (m.getPitchWheelValue() - 8192) / 8192.0f);
+            else if (m.isControllerOfType (1))
+                tones[(size_t) sel].modWheel ((float) m.getControllerValue() / 127.0f);
+            else if (m.isControllerOfType (74))
+                tones[(size_t) sel].cc74 ((float) m.getControllerValue() / 127.0f);
+            else if (m.isChannelPressure())
+                tones[(size_t) sel].aftertouch ((float) m.getChannelPressureValue() / 127.0f);
+            else if (m.isAftertouch())
+                tones[(size_t) sel].aftertouch ((float) m.getAfterTouchValue() / 127.0f);
             else if (m.isAllNotesOff() || m.isAllSoundOff())
                 for (auto& tn : tones) tn.allNotesOff();
         }

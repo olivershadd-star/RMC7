@@ -1,4 +1,5 @@
 #include "Project.h"
+#include "Presets.h"
 
 namespace mcr7
 {
@@ -49,16 +50,47 @@ namespace mcr7
         }
     }
 
+    // ================================================================ Instruments et Tones
+    void DrumInst::reset()
+    {
+        p.reset (drumDefs);
+        for (auto& l : layers)
+        {
+            l.p.reset (layerDefs);
+            l.sample.store (nullptr);
+        }
+    }
+
+    bool DrumInst::hasSound() const noexcept { return firstSample() != nullptr; }
+
+    const SampleData* DrumInst::firstSample() const noexcept
+    {
+        for (auto& l : layers)
+            if (auto* s = l.sample.load (std::memory_order_relaxed))
+                return s;
+        return nullptr;
+    }
+
+    void ToneData::reset()
+    {
+        common.reset (toneDefs);
+        for (int i = 0; i < kNumPartials; ++i)
+        {
+            partials[(size_t) i].reset (partialDefs);
+            pcm[(size_t) i].store (nullptr);
+        }
+        partials[0].set (partialDefs, PartialP::Switch, 1);
+        name = "INIT TONE";
+    }
+
     // ================================================================ Track
     void Track::resetSound()
     {
         mix.reset (trackDefs);
-        tone.reset (toneDefs);
+        tone.reset();
         for (auto& inst : insts)
-        {
-            inst.p.reset (drumDefs);
-            inst.sample.store (nullptr);
-        }
+            inst.reset();
+        kitName = "KIT";
     }
 
     void Track::reset()
@@ -91,32 +123,11 @@ namespace mcr7
 
         loadDefaultKit (0);
 
-        // Sons de depart differencies pour les pistes TONE
-        auto& bass = tracks[1].tone;                 // basse
-        bass.set (toneDefs, ToneP::MonoPoly, 0);
-        bass.set (toneDefs, ToneP::Octave, -1);
-        bass.set (toneDefs, ToneP::VaWave, Choices::WSaw);
-        bass.set (toneDefs, ToneP::Cutoff, 520);
-        bass.set (toneDefs, ToneP::Reso, 420);
-        bass.set (toneDefs, ToneP::FenvDepth, 30);
-        bass.set (toneDefs, ToneP::FenvD, 380);
-        bass.set (toneDefs, ToneP::AenvD, 420);
-        bass.set (toneDefs, ToneP::AenvS, 700);
-
-        auto& lead = tracks[2].tone;                 // lead
-        lead.set (toneDefs, ToneP::VaWave, Choices::WSqr);
-        lead.set (toneDefs, ToneP::PulseWidth, 40);
-        lead.set (toneDefs, ToneP::PwmDepth, 40);
-        lead.set (toneDefs, ToneP::LfoRate, 380);
-        lead.set (toneDefs, ToneP::Cutoff, 700);
+        // Sons de depart pris dans la banque ANKS
+        applyTonePreset (tracks[1].tone, findTonePreset ("ACID BASS"));
+        applyTonePreset (tracks[2].tone, findTonePreset ("SQUARE LEAD"));
+        applyTonePreset (tracks[3].tone, findTonePreset ("WARM PAD"));
         tracks[2].mix.set (trackDefs, TrackP::DlySend, 40);
-
-        auto& pad = tracks[3].tone;                  // nappe
-        pad.set (toneDefs, ToneP::OscType, Choices::OscSuperSaw);
-        pad.set (toneDefs, ToneP::Cutoff, 640);
-        pad.set (toneDefs, ToneP::AenvA, 560);
-        pad.set (toneDefs, ToneP::AenvR, 640);
-        pad.set (toneDefs, ToneP::Level, 80);
         tracks[3].mix.set (trackDefs, TrackP::RevSend, 60);
     }
 
@@ -127,13 +138,13 @@ namespace mcr7
         return raw;
     }
 
-    bool Project::loadDrumSample (int t, int inst, const juce::File& file, juce::String& error)
+    SampleData* Project::loadSample (const juce::File& file, juce::String& error)
     {
         std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
         if (reader == nullptr)
         {
             error = "Format non lu";
-            return false;
+            return nullptr;
         }
 
         const auto maxLen = (juce::int64) (reader->sampleRate * 30.0); // 30 s max
@@ -141,39 +152,83 @@ namespace mcr7
         if (len <= 0)
         {
             error = "Fichier vide";
-            return false;
+            return nullptr;
         }
 
         auto s = std::make_unique<SampleData>();
         const int ch = (int) juce::jlimit (1u, 2u, reader->numChannels);
-        s->buffer.setSize (ch, len);
+        s->buffer.setSize (ch, len + 1);
+        s->buffer.clear();
         reader->read (&s->buffer, 0, len, 0, true, ch > 1);
+        s->buffer.setSize (ch, len, true);
         s->sampleRate = reader->sampleRate;
         s->name = file.getFileNameWithoutExtension().toUpperCase().substring (0, 12);
         s->path = file.getFullPathName();
+        return storeSample (std::move (s));
+    }
 
-        tracks[(size_t) t].insts[(size_t) inst].sample.store (storeSample (std::move (s)));
+    SampleData* Project::sampleFromPath (const juce::String& path)
+    {
+        if (path.startsWith ("synth:"))
+        {
+            auto s = makeSynthDrum (path.fromFirstOccurrenceOf ("synth:", false, false).getIntValue(), 48000.0);
+            return s != nullptr ? storeSample (std::move (s)) : nullptr;
+        }
+        if (path.isEmpty())
+            return nullptr;
+
+        juce::File f (path);
+        if (! f.existsAsFile())
+            return nullptr;
+        juce::String err;
+        return loadSample (f, err);
+    }
+
+    bool Project::loadDrumSample (int t, int inst, const juce::File& file, juce::String& error, int layer)
+    {
+        auto* s = loadSample (file, error);
+        if (s == nullptr) return false;
+        auto& in = tracks[(size_t) t].insts[(size_t) inst];
+        in.layers[(size_t) juce::jlimit (0, kNumLayers - 1, layer)].sample.store (s);
         return true;
     }
 
-    void Project::clearDrumSample (int t, int inst)
+    void Project::clearDrumSample (int t, int inst, int layer)
     {
-        tracks[(size_t) t].insts[(size_t) inst].sample.store (nullptr);
+        auto& in = tracks[(size_t) t].insts[(size_t) inst];
+        for (int l = 0; l < kNumLayers; ++l)
+            if (layer < 0 || l == layer)
+                in.layers[(size_t) l].sample.store (nullptr);
+    }
+
+    bool Project::loadPcmSample (int t, int partial, const juce::File& file, juce::String& error)
+    {
+        auto* s = loadSample (file, error);
+        if (s == nullptr) return false;
+        auto& tone = tracks[(size_t) t].tone;
+        tone.pcm[(size_t) partial].store (s);
+        tone.setP (partial, PartialP::OscType, Choices::OscPCM);
+        return true;
     }
 
     void Project::loadDefaultKit (int t)
     {
+        auto& tr = tracks[(size_t) t];
         for (int i = 0; i < kDrumInsts; ++i)
         {
+            tr.insts[(size_t) i].reset();
             auto s = makeSynthDrum (i, 48000.0);
-            tracks[(size_t) t].insts[(size_t) i].sample.store (s != nullptr ? storeSample (std::move (s)) : nullptr);
+            tr.insts[(size_t) i].layers[0].sample.store (s != nullptr ? storeSample (std::move (s)) : nullptr);
         }
+        tr.kitName = "ANKS KIT";
 
-        auto& insts = tracks[(size_t) t].insts;
-        insts[3].p.set (drumDefs, DrumP::MuteGrp, 1);  // CH et OH se coupent
+        auto& insts = tr.insts;
+        insts[3].p.set (drumDefs, DrumP::MuteGrp, 1);   // CH et OH se coupent
         insts[4].p.set (drumDefs, DrumP::MuteGrp, 1);
         insts[3].p.set (drumDefs, DrumP::Pan, 12);
         insts[4].p.set (drumDefs, DrumP::Pan, 12);
+        insts[12].p.set (drumDefs, DrumP::Pan, -14);    // crash
+        insts[13].p.set (drumDefs, DrumP::Pan, 20);     // shaker
     }
 
     // ================================================================ Sauvegarde
@@ -188,6 +243,7 @@ namespace mcr7
         template <int N>
         void readParams (const juce::ValueTree& vt, const ParamDef* defs, ParamBlock<N>& block)
         {
+            block.reset (defs);
             for (int i = 0; i < N; ++i)
                 block.set (defs, i, (int) vt.getProperty (defs[i].id, defs[i].def));
         }
@@ -263,6 +319,93 @@ namespace mcr7
         }
     }
 
+    juce::ValueTree Project::toneToValueTree (int t) const
+    {
+        const auto& tone = tracks[(size_t) t].tone;
+        juce::ValueTree sv ("TONE");
+        sv.setProperty ("name", tone.name, nullptr);
+        writeParams (sv, toneDefs, ToneP::Count, tone.common.v.data());
+        for (int p = 0; p < kNumPartials; ++p)
+        {
+            juce::ValueTree pv ("PARTIAL");
+            pv.setProperty ("index", p, nullptr);
+            writeParams (pv, partialDefs, PartialP::Count, tone.partials[(size_t) p].v.data());
+            if (auto* s = tone.pcm[(size_t) p].load())
+                pv.setProperty ("pcm", s->path, nullptr);
+            sv.appendChild (pv, nullptr);
+        }
+        return sv;
+    }
+
+    void Project::toneFromValueTree (int t, const juce::ValueTree& sv)
+    {
+        auto& tone = tracks[(size_t) t].tone;
+        tone.reset();
+        if (! sv.isValid()) return;
+
+        tone.name = sv.getProperty ("name", "INIT TONE").toString();
+        readParams (sv, toneDefs, tone.common);
+        for (auto pv : sv)
+        {
+            if (! pv.hasType ("PARTIAL")) continue;
+            const int p = (int) pv.getProperty ("index", -1);
+            if (! juce::isPositiveAndBelow (p, kNumPartials)) continue;
+            readParams (pv, partialDefs, tone.partials[(size_t) p]);
+            tone.pcm[(size_t) p].store (sampleFromPath (pv.getProperty ("pcm", "").toString()));
+        }
+    }
+
+    juce::ValueTree Project::kitToValueTree (int t) const
+    {
+        const auto& tr = tracks[(size_t) t];
+        juce::ValueTree kv ("KIT");
+        kv.setProperty ("name", tr.kitName, nullptr);
+        for (int i = 0; i < kDrumInsts; ++i)
+        {
+            auto& inst = tr.insts[(size_t) i];
+            juce::ValueTree iv ("INST");
+            iv.setProperty ("index", i, nullptr);
+            writeParams (iv, drumDefs, DrumP::Count, inst.p.v.data());
+            for (int l = 0; l < kNumLayers; ++l)
+            {
+                juce::ValueTree lv ("WAVE");
+                lv.setProperty ("index", l, nullptr);
+                writeParams (lv, layerDefs, LayerP::Count, inst.layers[(size_t) l].p.v.data());
+                if (auto* s = inst.layers[(size_t) l].sample.load())
+                    lv.setProperty ("sample", s->path, nullptr);
+                iv.appendChild (lv, nullptr);
+            }
+            kv.appendChild (iv, nullptr);
+        }
+        return kv;
+    }
+
+    void Project::kitFromValueTree (int t, const juce::ValueTree& kv)
+    {
+        auto& tr = tracks[(size_t) t];
+        for (auto& inst : tr.insts) inst.reset();
+        if (! kv.isValid()) return;
+
+        tr.kitName = kv.getProperty ("name", "KIT").toString();
+        for (auto iv : kv)
+        {
+            if (! iv.hasType ("INST")) continue;
+            const int i = (int) iv.getProperty ("index", -1);
+            if (! juce::isPositiveAndBelow (i, kDrumInsts)) continue;
+
+            auto& inst = tr.insts[(size_t) i];
+            readParams (iv, drumDefs, inst.p);
+            for (auto lv : iv)
+            {
+                if (! lv.hasType ("WAVE")) continue;
+                const int l = (int) lv.getProperty ("index", -1);
+                if (! juce::isPositiveAndBelow (l, kNumLayers)) continue;
+                readParams (lv, layerDefs, inst.layers[(size_t) l].p);
+                inst.layers[(size_t) l].sample.store (sampleFromPath (lv.getProperty ("sample", "").toString()));
+            }
+        }
+    }
+
     juce::ValueTree Project::toValueTree() const
     {
         juce::ValueTree root ("MCR7");
@@ -285,21 +428,8 @@ namespace mcr7
             juce::ValueTree mv ("MIX");
             writeParams (mv, trackDefs, TrackP::Count, tr.mix.v.data());
             tv.appendChild (mv, nullptr);
-
-            juce::ValueTree sv ("TONE");
-            writeParams (sv, toneDefs, ToneP::Count, tr.tone.v.data());
-            tv.appendChild (sv, nullptr);
-
-            for (int i = 0; i < kDrumInsts; ++i)
-            {
-                auto& inst = tr.insts[(size_t) i];
-                juce::ValueTree iv ("INST");
-                iv.setProperty ("index", i, nullptr);
-                writeParams (iv, drumDefs, DrumP::Count, inst.p.v.data());
-                if (auto* s = inst.sample.load())
-                    iv.setProperty ("sample", s->path, nullptr);
-                tv.appendChild (iv, nullptr);
-            }
+            tv.appendChild (toneToValueTree (t), nullptr);
+            tv.appendChild (kitToValueTree (t), nullptr);
 
             for (int c = 0; c < kClipsPerTrack; ++c)
             {
@@ -345,84 +475,85 @@ namespace mcr7
             tr.type.store (juce::jlimit (0, 1, (int) tv.getProperty ("type", 0)));
             tr.running.store ((bool) tv.getProperty ("running", true));
             tr.currentClip.store (juce::jlimit (0, kClipsPerTrack - 1, (int) tv.getProperty ("clip", 0)));
-            readParams (tv.getChildWithName ("MIX"),  trackDefs, tr.mix);
-            readParams (tv.getChildWithName ("TONE"), toneDefs,  tr.tone);
+            readParams (tv.getChildWithName ("MIX"), trackDefs, tr.mix);
+            toneFromValueTree (t, tv.getChildWithName ("TONE"));
+            kitFromValueTree (t, tv.getChildWithName ("KIT"));
 
             for (auto child : tv)
             {
-                if (child.hasType ("INST"))
-                {
-                    const int i = (int) child.getProperty ("index", -1);
-                    if (! juce::isPositiveAndBelow (i, kDrumInsts))
-                        continue;
+                if (! child.hasType ("CLIP"))
+                    continue;
+                const int c = (int) child.getProperty ("index", -1);
+                if (! juce::isPositiveAndBelow (c, kClipsPerTrack))
+                    continue;
 
-                    auto& inst = tr.insts[(size_t) i];
-                    readParams (child, drumDefs, inst.p);
-
-                    const auto path = child.getProperty ("sample", "").toString();
-                    if (path.startsWith ("synth:"))
-                    {
-                        auto s = makeSynthDrum (path.fromFirstOccurrenceOf ("synth:", false, false).getIntValue(), 48000.0);
-                        inst.sample.store (s != nullptr ? storeSample (std::move (s)) : nullptr);
-                    }
-                    else if (path.isNotEmpty())
-                    {
-                        juce::String err;
-                        juce::File f (path);
-                        if (f.existsAsFile())
-                            loadDrumSample (t, i, f, err);
-                    }
-                }
-                else if (child.hasType ("CLIP"))
-                {
-                    const int c = (int) child.getProperty ("index", -1);
-                    if (! juce::isPositiveAndBelow (c, kClipsPerTrack))
-                        continue;
-
-                    auto& clip = tr.clips[(size_t) c];
-                    readParams (child, clipDefs, clip.settings);
-                    if (child.hasProperty ("tone")) unpackClip (clip, child.getProperty ("tone").toString(), false);
-                    if (child.hasProperty ("drum")) unpackClip (clip, child.getProperty ("drum").toString(), true);
-                }
+                auto& clip = tr.clips[(size_t) c];
+                readParams (child, clipDefs, clip.settings);
+                if (child.hasProperty ("tone")) unpackClip (clip, child.getProperty ("tone").toString(), false);
+                if (child.hasProperty ("drum")) unpackClip (clip, child.getProperty ("drum").toString(), true);
             }
         }
     }
 
-    bool Project::saveToFile (const juce::File& f) const
+    namespace
     {
-        if (auto xml = toValueTree().createXml())
-            return xml->writeTo (f);
-        return false;
+        bool writeTree (const juce::ValueTree& vt, const juce::File& f)
+        {
+            if (auto xml = vt.createXml())
+                return xml->writeTo (f);
+            return false;
+        }
+
+        juce::ValueTree readTree (const juce::File& f)
+        {
+            if (auto xml = juce::XmlDocument::parse (f))
+                return juce::ValueTree::fromXml (*xml);
+            return {};
+        }
     }
+
+    bool Project::saveToFile (const juce::File& f) const   { return writeTree (toValueTree(), f); }
+    bool Project::saveTone (int t, const juce::File& f) const { return writeTree (toneToValueTree (t), f); }
+    bool Project::saveKit (int t, const juce::File& f) const  { return writeTree (kitToValueTree (t), f); }
 
     bool Project::loadFromFile (const juce::File& f)
     {
-        if (auto xml = juce::XmlDocument::parse (f))
-        {
-            auto vt = juce::ValueTree::fromXml (*xml);
-            if (vt.hasType ("MCR7"))
-            {
-                fromValueTree (vt);
-                return true;
-            }
-        }
-        return false;
+        auto vt = readTree (f);
+        if (! vt.hasType ("MCR7")) return false;
+        fromValueTree (vt);
+        return true;
+    }
+
+    bool Project::loadTone (int t, const juce::File& f)
+    {
+        auto vt = readTree (f);
+        if (! vt.hasType ("TONE")) return false;
+        toneFromValueTree (t, vt);
+        return true;
+    }
+
+    bool Project::loadKit (int t, const juce::File& f)
+    {
+        auto vt = readTree (f);
+        if (! vt.hasType ("KIT")) return false;
+        kitFromValueTree (t, vt);
+        return true;
     }
 
     // ================================================================ Kit de synthese
     const char* synthDrumName (int i)
     {
         static const char* names[] = { "KICK", "SNARE", "CLAP", "CL HAT", "OP HAT", "LO TOM", "HI TOM", "RIM",
-                                       "COWBELL", "ZAP", "NOISE", "BLIP" };
-        return juce::isPositiveAndBelow (i, 12) ? names[i] : "";
+                                       "COWBELL", "ZAP", "NOISE", "BLIP", "CRASH", "SHAKER", "CONGA", "SUB 808" };
+        return juce::isPositiveAndBelow (i, kNumSynthDrums) ? names[i] : "";
     }
 
     std::unique_ptr<SampleData> makeSynthDrum (int index, double sr)
     {
-        if (! juce::isPositiveAndBelow (index, 12))
+        if (! juce::isPositiveAndBelow (index, kNumSynthDrums))
             return nullptr;
 
-        const double lens[] = { 0.6, 0.35, 0.4, 0.08, 0.5, 0.5, 0.4, 0.06, 0.35, 0.3, 0.6, 0.12 };
+        const double lens[] = { 0.6, 0.35, 0.4, 0.08, 0.5, 0.5, 0.4, 0.06, 0.35, 0.3, 0.6, 0.12, 1.6, 0.18, 0.4, 1.5 };
         const int n = (int) (lens[index] * sr);
 
         auto s = std::make_unique<SampleData>();
@@ -522,6 +653,41 @@ namespace mcr7
                     const float k = (float) (0.02 + 0.6 * t / lens[10]);
                     bp1 += k * (noise - bp1);
                     v = bp1 * (float) std::sin (juce::MathConstants<double>::pi * t / lens[10]) * 0.7f;
+                    break;
+                }
+                case 12: // crash : bruit metallique (6 carres inharmoniques + bruit)
+                {
+                    static const double fr[6] = { 205.3, 304.4, 369.6, 522.7, 540.0, 800.0 };
+                    float metal = 0.0f;
+                    for (int k = 0; k < 6; ++k)
+                        metal += std::fmod (t * fr[k] * 2.7, 1.0) < 0.5 ? 1.0f : -1.0f;
+                    const float mix = metal * 0.12f + noise * 0.5f;
+                    hp = 0.85f * (hp + mix - lastNoise);
+                    lastNoise = mix;
+                    v = hp * (float) std::exp (-t * 2.4) * 0.55f;
+                    break;
+                }
+                case 13: // shaker
+                {
+                    hp = 0.95f * (hp + noise - lastNoise);
+                    lastNoise = noise;
+                    const double env = std::min (1.0, t / 0.03) * std::exp (-t * 22.0);
+                    v = hp * (float) env * 0.5f;
+                    break;
+                }
+                case 14: // conga
+                {
+                    const double f = 330.0 + 90.0 * std::exp (-t * 60.0);
+                    phase += f / sr;
+                    v = (float) (std::sin (juce::MathConstants<double>::twoPi * phase) * std::exp (-t * 11.0)) * 0.85f
+                      + noise * (float) std::exp (-t * 250.0) * 0.15f;
+                    break;
+                }
+                case 15: // sub 808
+                {
+                    const double f = 49.0 + 40.0 * std::exp (-t * 30.0);
+                    phase += f / sr;
+                    v = (float) std::tanh (1.4 * std::sin (juce::MathConstants<double>::twoPi * phase)) * (float) std::exp (-t * 1.6) * 0.9f;
                     break;
                 }
                 case 11: // blip

@@ -4,6 +4,7 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "Engine/Sequencer.h"
+#include "Core/Presets.h"
 
 using namespace mcr7;
 
@@ -131,7 +132,103 @@ int main (int argc, char** argv)
                  && reloaded.global.get (GlobalP::Bpm) == 124;
     std::printf ("save/load=%s\n", ok ? "OK" : "ECHEC");
 
-    const bool pass = bad == 0 && peak > 0.05 && peak <= 1.0 && rms > 0.01 && ok
+    // ---------------------------------------------------------- chaque son de la banque
+    int presetFail = 0;
+    for (int pi = 0; pi < numTonePresets(); ++pi)
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
+        applyTonePreset (pr.tracks[1].tone, pi);
+        en.selectedTrack.store (1);
+
+        juce::AudioBuffer<float> b (2, block);
+        double pk = 0.0, sq = 0.0; int nanCount = 0; long count = 0;
+        const int notes[] = { 48, 55, 60, 64 };
+        for (int k = 0; k < 4 * 48000 / block; ++k)
+        {
+            juce::MidiBuffer m;
+            if (k % 40 == 0) m.addEvent (juce::MidiMessage::noteOn (1, notes[(k / 40) % 4], (juce::uint8) 100), 0);
+            if (k % 40 == 30) m.addEvent (juce::MidiMessage::noteOff (1, notes[(k / 40) % 4]), 0);
+            if (k == 100) m.addEvent (juce::MidiMessage::controllerEvent (1, 1, 100), 0);
+            b.clear();
+            en.process (b, m, host);
+            for (int c = 0; c < 2; ++c)
+            {
+                const float* d = b.getReadPointer (c);
+                for (int i = 0; i < block; ++i)
+                {
+                    if (! std::isfinite (d[i])) ++nanCount;
+                    pk = std::max (pk, (double) std::abs (d[i]));
+                    sq += (double) d[i] * d[i]; ++count;
+                }
+            }
+        }
+        const double r = std::sqrt (sq / (double) count);
+        const bool okp = nanCount == 0 && pk > 0.01 && r > 0.002 && pk < 0.99;
+        if (! okp) ++presetFail;
+        std::printf ("  %-14s peak=%.3f rms=%.4f %s\n", tonePresetName (pi), pk, r, okp ? "" : "<-- A VERIFIER");
+    }
+
+    // ---------------------------------------------------------- batterie : couches + velocite
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        auto& inst = pr.tracks[0].insts[0];
+        inst.layers[1].sample.store (inst.layers[0].sample.load());
+        inst.layers[0].p.set (layerDefs, LayerP::VelHi, 80);
+        inst.layers[1].p.set (layerDefs, LayerP::VelLo, 81);
+        inst.layers[1].p.set (layerDefs, LayerP::Reverse, 1);
+        inst.p.set (drumDefs, DrumP::EnvMode, Choices::EnvSustain);
+        inst.p.set (drumDefs, DrumP::AenvS, 600);
+        inst.p.set (drumDefs, DrumP::FltType, Choices::FLpf);
+        inst.p.set (drumDefs, DrumP::Cutoff, 500);
+        inst.p.set (drumDefs, DrumP::FenvDepth, 40);
+        for (int t = 1; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
+        UiEvent e; e.kind = UiEvent::NoteOn; e.track = 0; e.a = 0; e.b = 120;
+        en.push (e);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        double pk = 0.0;
+        for (int k = 0; k < 40; ++k) { b.clear(); en.process (b, m, host); pk = std::max (pk, (double) b.getMagnitude (0, block)); }
+        std::printf ("drum layers peak=%.3f\n", pk);
+        if (! (pk > 0.01 && pk < 1.0)) ++presetFail;
+    }
+    // ---------------------------------------------------------- partial PCM + VCF a resonance maximale
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
+        auto& tone = pr.tracks[1].tone;
+        tone.reset();
+        tone.pcm[0].store (pr.tracks[0].insts[13].layers[0].sample.load());   // le conga en guise de sample
+        tone.setP (0, PartialP::OscType, Choices::OscPCM);
+        tone.setP (0, PartialP::PcmLoop, 1);
+        tone.setP (1, PartialP::Switch, 1);
+        tone.setP (1, PartialP::FltModel, Choices::ModelVCF);
+        tone.setP (1, PartialP::VcfType, Choices::VcfM);
+        tone.setP (1, PartialP::Reso, 1023);
+        tone.setP (1, PartialP::Cutoff, 1000);
+        tone.set (ToneP::Struct12, Choices::StructXmod2);
+        en.selectedTrack.store (1);
+        juce::AudioBuffer<float> b (2, block);
+        double pk = 0.0; int nanc = 0;
+        for (int k = 0; k < 200; ++k)
+        {
+            juce::MidiBuffer m;
+            if (k == 0) m.addEvent (juce::MidiMessage::noteOn (1, 96, (juce::uint8) 127), 0);
+            b.clear(); en.process (b, m, host);
+            for (int i = 0; i < block; ++i) if (! std::isfinite (b.getSample (0, i))) ++nanc;
+            pk = std::max (pk, (double) b.getMagnitude (0, block));
+        }
+        std::printf ("pcm+vcf stress peak=%.3f nan=%d\n", pk, nanc);
+        if (nanc > 0 || pk >= 1.0 || pk < 0.01) ++presetFail;
+    }
+    std::printf ("sons a verifier : %d\n", presetFail);
+
+    const bool pass = presetFail == 0 && bad == 0 && peak > 0.05 && peak <= 1.0 && rms > 0.01 && ok
                    && project->tracks[2].currentClip.load() == 1;
     std::printf ("%s\n", pass ? "TEST OK" : "TEST ECHEC");
     return pass ? 0 : 1;

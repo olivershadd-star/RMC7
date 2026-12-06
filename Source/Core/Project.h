@@ -93,10 +93,34 @@ namespace mcr7
     };
 
     // ---------------------------------------------------------------- Instrument de batterie
+    struct DrumLayer
+    {
+        ParamBlock<LayerP::Count> p;
+        std::atomic<SampleData*> sample { nullptr };   // possede par Project::sampleStore
+    };
+
     struct DrumInst
     {
         ParamBlock<DrumP::Count> p;
-        std::atomic<SampleData*> sample { nullptr };   // possede par Project::sampleStore
+        std::array<DrumLayer, kNumLayers> layers;
+
+        void reset();
+        bool hasSound() const noexcept;
+        const SampleData* firstSample() const noexcept;
+    };
+
+    // ---------------------------------------------------------------- Son de synthe (Tone)
+    struct ToneData
+    {
+        ParamBlock<ToneP::Count> common;
+        std::array<ParamBlock<PartialP::Count>, kNumPartials> partials;
+        std::array<std::atomic<SampleData*>, kNumPartials> pcm;   // sample du partial (OSC Type PCM)
+        juce::String name { "INIT TONE" };                       // thread de l'interface
+
+        void reset();
+        int  getP (int partial, int i) const noexcept { return partials[(size_t) partial].get (i); }
+        void setP (int partial, int i, int v) noexcept { partials[(size_t) partial].set (partialDefs, i, v); }
+        void set  (int i, int v) noexcept { common.set (toneDefs, i, v); }
     };
 
     // ---------------------------------------------------------------- Piste
@@ -104,7 +128,8 @@ namespace mcr7
     {
         std::atomic<int> type { Choices::TrackTone };
         ParamBlock<TrackP::Count> mix;
-        ParamBlock<ToneP::Count>  tone;
+        ToneData tone;
+        juce::String kitName { "KIT" };
         std::array<DrumInst, kDrumInsts> insts;
         std::array<Clip, kClipsPerTrack> clips;
 
@@ -129,9 +154,21 @@ namespace mcr7
         void reset();
 
         // Thread de l'interface uniquement
-        bool loadDrumSample (int track, int inst, const juce::File& file, juce::String& error);
-        void clearDrumSample (int track, int inst);
+        SampleData* loadSample (const juce::File& file, juce::String& error);
+        bool loadDrumSample (int track, int inst, const juce::File& file, juce::String& error, int layer = 0);
+        void clearDrumSample (int track, int inst, int layer = -1);
+        bool loadPcmSample (int track, int partial, const juce::File& file, juce::String& error);
         void loadDefaultKit (int track);
+
+        // Fichiers de son et de kit (.mcr7tone / .mcr7kit)
+        juce::ValueTree toneToValueTree (int track) const;
+        void toneFromValueTree (int track, const juce::ValueTree& vt);
+        juce::ValueTree kitToValueTree (int track) const;
+        void kitFromValueTree (int track, const juce::ValueTree& vt);
+        bool saveTone (int track, const juce::File& f) const;
+        bool loadTone (int track, const juce::File& f);
+        bool saveKit (int track, const juce::File& f) const;
+        bool loadKit (int track, const juce::File& f);
 
         juce::ValueTree toValueTree() const;
         void fromValueTree (const juce::ValueTree& tree);
@@ -143,10 +180,12 @@ namespace mcr7
 
     private:
         SampleData* storeSample (std::unique_ptr<SampleData> s);
+        SampleData* sampleFromPath (const juce::String& path);
         std::vector<std::unique_ptr<SampleData>> sampleStore; // jamais libere pendant la lecture
     };
 
     // Kit de base genere par synthese (pas de sons Roland) pour pouvoir jouer tout de suite.
     std::unique_ptr<SampleData> makeSynthDrum (int index, double sampleRate);
     const char* synthDrumName (int index);
+    constexpr int kNumSynthDrums = 16;
 }

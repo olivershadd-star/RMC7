@@ -13,7 +13,7 @@ namespace mcr7
     constexpr int kStepsPerPage   = 16;  // une mesure = 16 pads
     constexpr int kDrumInsts      = 16;  // un instrument par pad
     constexpr int kNotesPerStep   = 4;   // notes empilees sur un pas TONE
-    constexpr int kToneVoices     = 8;   // polyphonie par piste TONE
+    constexpr int kToneVoices     = 16;  // polyphonie par piste TONE (unison compris)
     constexpr int kDrumVoices     = 24;  // polyphonie par piste DRUM
     constexpr int kNumPads        = 16;
 

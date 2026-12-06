@@ -1,5 +1,19 @@
 # Journal des versions
 
+## v0.2.0 — 2026-12-06
+Les sons : Tones et instruments.
+- TONE : 4 partials par son (OSC, PITCH, FILTER, FENV, AMP, AENV, LFO1, LFO2, STEP1, STEP2, EQ, RANGE).
+- Oscillateur PCM (ton sample, Org Key, Loop, Start), en plus de VA, SuperSAW et NOISE.
+- STRUCTURE 1-2 / 3-4 : SYNC, RING, XMOD, XMOD2.
+- Filtres VCF TYPE-JP / TYPE-M / TYPE-P en -12/-18/-24 dB et HPF ; TVF en -12/-24 dB.
+- Enveloppes T1-T4 / L0-L4, 2 LFO avec delai, 2 Step LFO de 16 pas (STEP ou SMOOTH), Unison 2-8, Analog Feel.
+- MATRIX CONTROL (4 lignes) et OFFSETS pilotes par C1-C4.
+- Banque ANKS de 30 sons ; sauvegarde et chargement des sons (.mcr7tone).
+- DRUM : 3 couches par instrument (fondu de velocite, start/end, reverse, gain), enveloppes de pitch/filtre/ampli,
+  filtre multimode, Voice MULTI/SINGLE, Env Mode NO-SUS/SUSTAIN ; kit ANKS de 16 sons ; sauvegarde des kits (.mcr7kit).
+- MIDI : molette (CC1), CC74 et aftertouch vers la piste choisie.
+- Menus : choix du partial et de la couche, onglets qui defilent.
+
 ## v0.1.0 — 2026-11-27
 Première version jouable.
 - 4 pistes (TONE ou DRUM), 16 clips par piste, 128 pas maximum par clip.
@@ -13,9 +27,8 @@ Première version jouable.
 - Projet : sauvegarde dans le set Ableton et en fichier .mcr7 ; glisser-deposer de samples et de projets.
 
 ## Prevu
-- v0.2 : 4 partials et STRUCTURE (SYNC, RING, XMOD), filtres VCF, Step LFO, Unison, Matrix, MOTION,
-  premiers MFX (filtres, distorsions, saturations, lo-fi, delays, DJFX/BPM Looper, Slicer, Ring Mod).
-- v0.3 : piste LOOPER avec time stretch, SCATTER, CHORD, arpegiateur, Clip Chain, banques de scenes, FIRST/LAST STEP.
-- v0.4 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP.
+- v0.3 : premiers MFX a fort impact (filtres, distorsions, saturations, lo-fi, delays, DJFX/BPM Looper, Slicer, Ring Mod), MOTION.
+- v0.4 : piste LOOPER avec time stretch, SCATTER, CHORD, arpegiateur, Clip Chain, banques de scenes, FIRST/LAST STEP.
+- v0.5 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP.
 - v1.0 : finitions et reglages compares a l'oreille.
 - v2.0 : version 8 pistes.

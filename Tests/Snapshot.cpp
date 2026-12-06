@@ -31,6 +31,16 @@ static std::vector<ui::Pad*> findPads (juce::Component& root)
     return v;
 }
 
+static ui::Display* findDisplay (juce::Component& root)
+{
+    for (auto* c : root.getChildren())
+    {
+        if (auto* d = dynamic_cast<ui::Display*> (c)) return d;
+        if (auto* r = findDisplay (*c)) return r;
+    }
+    return nullptr;
+}
+
 static void click (juce::Component& ed, const juce::String& label)
 {
     if (auto* b = findButton (ed, label)) b->onClick ({});
@@ -74,13 +84,17 @@ int main()
 
     // SHIFT + SOUND : KIT EDIT
     click (*ed, "SHIFT"); click (*ed, "SOUND");
+    findDisplay (*ed)->onTabClicked (1);
     snap (*ed, "3_kit_edit");
     click (*ed, "EXIT");
 
     // piste 2 (TONE), SHIFT + SOUND : TONE EDIT
     click (*ed, "TRACK 2");
     click (*ed, "SHIFT"); click (*ed, "SOUND");
+    findDisplay (*ed)->onTabClicked (3);
     snap (*ed, "4_tone_edit");
+    findDisplay (*ed)->onTabClicked (17);
+    snap (*ed, "4b_library");
     click (*ed, "EXIT");
 
     // NOTE mode sur la piste 2
