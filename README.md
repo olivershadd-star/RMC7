@@ -27,7 +27,7 @@ Tu veux juste l'essayer sans Ableton ? Lance **`MCR7.exe`** (application autonom
 
 ## Prise en main en 2 minutes
 
-La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran de détail** affiche ce que le petit écran de la machine ne peut pas montrer (les 4 pistes, les listes complètes de réglages).
+La façade reprend celle du MC-101, bouton pour bouton, au format de la machine (un rectangle large). La fenêtre s'adapte à la taille de ton écran. Le bouton **ECRAN 2** ajoute au-dessus un grand écran qui montre les 4 pistes et les listes complètes de réglages ; il se retire d'un clic.
 
 | Tu veux… | Fais… |
 | --- | --- |

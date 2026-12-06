@@ -37,21 +37,46 @@ namespace mcr7::ui
     {
         setLookAndFeel (&lnf);
         addAndMakeVisible (content);
-        content.setSize (kW, kH);
+        content.setSize (kW, curH());
         buildPanel();
 
         setResizable (true, true);
-        if (auto* c = getConstrainer())
-        {
-            c->setFixedAspectRatio ((double) kW / (double) kH);
-            c->setSizeLimits (kW / 2, kH / 2, kW * 2, kH * 2);
-        }
-        setSize (kW * 3 / 4, kH * 3 / 4);
+        applyWindowSize (kW);
         setWantsKeyboardFocus (true);
 
         scanUserFiles();
         bindKnobs();
         startTimerHz (30);
+    }
+
+    void MCR7Editor::applyWindowSize (int preferredWidth)
+    {
+        // la fenetre garde le format de la machine et tient dans l'ecran (mise a l'echelle Windows comprise)
+        double maxW = 1800.0, maxH = 1000.0;
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        {
+            maxW = d->userArea.getWidth() * 0.96;
+            maxH = (d->userArea.getHeight() - 70) * 0.96;   // barre de titre de la fenetre du plugin
+        }
+        const double ratio = (double) kW / (double) curH();
+        double w = juce::jmin ((double) preferredWidth, maxW, maxH * ratio);
+        w = juce::jmax (w, kW * 0.35);
+        if (auto* c = getConstrainer())
+        {
+            c->setFixedAspectRatio (ratio);
+            c->setSizeLimits ((int) (kW * 0.35), (int) (curH() * 0.35), (int) juce::jmax (w, maxW), (int) juce::jmax (w / ratio, maxH));
+        }
+        content.setSize (kW, curH());
+        setSize ((int) w, (int) std::lround (w / ratio));
+    }
+
+    void MCR7Editor::toggleDetail()
+    {
+        showDetail = ! showDetail;
+        detailScreen.setVisible (showDetail);
+        layoutPanel();
+        applyWindowSize (getWidth());
+        repaint();
     }
 
     MCR7Editor::~MCR7Editor()
@@ -99,8 +124,9 @@ namespace mcr7::ui
 
         for (auto* b : { &btnExit, &btnShift, &btnSound, &btnFilter, &btnMod, &btnFx, &btnMfx,
                          &btnMeasPrev, &btnMeasNext, &btnProject, &btnTempo, &btnRec, &btnPlay,
-                         &btnClip, &btnSeq, &btnNote, &btnScatter })
+                         &btnClip, &btnSeq, &btnNote, &btnScatter, &btnDetail })
             content.addAndMakeVisible (*b);
+        btnDetail.onClick = [this] (const juce::ModifierKeys&) { toggleDetail(); };
 
         btnPlay.symbol = "play";
         btnRec.symbol = "rec";
@@ -345,54 +371,58 @@ namespace mcr7::ui
     void MCR7Editor::layoutPanel()
     {
         const int sh = PanelButton::kShiftH + 2;
-        detailScreen.setBounds (20, 12, kW - 40, kDetailH - 24);
+        detailScreen.setVisible (showDetail);
+        detailScreen.setBounds (20, 10, kW - 40, kDetailH - 20);
+        btnDetail.lit = showDetail;
 
-        const int py = kDetailH;   // haut de la facade
+        const int py = panelTop();   // haut de la facade
+
+        btnDetail.setBounds (250, py + 12, 96, 24);
 
         // ---- rangee du haut
-        volumeKnob.setBounds (50, py + 58, 104, 120);
-        btnMfx.setBounds (300, py + 88, 104, 40 + sh);
-        fxPrm.setBounds (440, py + 58, 104, 120);
-        fxDepth.setBounds (570, py + 58, 104, 120);
-        mainScreen.setBounds (712, py + 52, 530, 156);
-        valueDial.setBounds (1262, py + 52, 116, 116);
+        volumeKnob.setBounds (40, py + 44, 96, 112);
+        btnMfx.setBounds (232, py + 76, 100, 38 + sh);
+        fxPrm.setBounds (360, py + 44, 96, 112);
+        fxDepth.setBounds (476, py + 44, 96, 112);
+        mainScreen.setBounds (600, py + 40, 664, 142);
+        valueDial.setBounds (1292, py + 44, 106, 106);
 
         // ---- colonne de gauche
-        btnShift.setBounds (40, py + 228, 112, 46);
-        btnProject.setBounds (166, py + 228, 112, 46 + sh);
-        trackSel[0]->setBounds (52, py + 330, 102, 52);
-        trackSel[1]->setBounds (166, py + 330, 102, 52);
-        trackSel[2]->setBounds (52, py + 394, 102, 52);
-        trackSel[3]->setBounds (166, py + 394, 102, 52);
-        btnMeasPrev.setBounds (52, py + 496, 102, 46);
-        btnMeasNext.setBounds (166, py + 496, 102, 46);
-        btnPlay.setBounds (52, py + 628, 102, 56);
-        btnRec.setBounds (166, py + 628, 102, 56 + sh);
+        btnShift.setBounds (36, py + 196, 108, 40);
+        btnProject.setBounds (156, py + 196, 108, 40 + sh);
+        trackSel[0]->setBounds (46, py + 290, 100, 42);
+        trackSel[1]->setBounds (158, py + 290, 100, 42);
+        trackSel[2]->setBounds (46, py + 338, 100, 42);
+        trackSel[3]->setBounds (158, py + 338, 100, 42);
+        btnMeasPrev.setBounds (46, py + 428, 100, 40);
+        btnMeasNext.setBounds (158, py + 428, 100, 40);
+        btnPlay.setBounds (46, py + 506, 100, 52);
+        btnRec.setBounds (158, py + 506, 100, 52 + sh);
 
         // ---- faders
         for (int t = 0; t < kNumTracks; ++t)
-            faders[(size_t) t].setBounds (346 + t * 112, py + 258, 64, 196);
+            faders[(size_t) t].setBounds (324 + t * 116, py + 220, 60, 152);
 
         // ---- CONTROL
         PanelButton* banks[] = { &btnSound, &btnFilter, &btnMod, &btnFx };
         for (int i = 0; i < 4; ++i)
         {
-            cKnobs[(size_t) i].setBounds (800 + i * 112, py + 252, 96, 110);
-            banks[i]->setBounds (803 + i * 112, py + 380, 90, 42 + sh);
+            cKnobs[(size_t) i].setBounds (784 + i * 120, py + 218, 92, 100);
+            banks[i]->setBounds (787 + i * 120, py + 322, 86, 34 + sh);
         }
 
         // ---- colonne de droite
-        btnExit.setBounds (1276, py + 228, 102, 46 + sh);
-        btnTempo.setBounds (1276, py + 302, 102, 46 + sh);
-        btnClip.setBounds (1276, py + 410, 102, 46);
-        btnSeq.setBounds (1276, py + 466, 102, 46);
-        btnNote.setBounds (1276, py + 522, 102, 46);
-        btnScatter.setBounds (1276, py + 578, 102, 46 + sh);
+        btnExit.setBounds (1292, py + 196, 106, 38 + sh);
+        btnTempo.setBounds (1292, py + 256, 106, 38 + sh);
+        btnClip.setBounds (1292, py + 336, 106, 34 + sh);
+        btnSeq.setBounds (1292, py + 390, 106, 34 + sh);
+        btnNote.setBounds (1292, py + 444, 106, 34 + sh);
+        btnScatter.setBounds (1292, py + 498, 106, 34 + sh);
 
         // ---- pads : 2 rangees de 8
-        const int px = 324, step = 116, ps = 108;
+        const int px = 300, step = 121, ps = 113;
         for (int i = 0; i < kNumPads; ++i)
-            pads[(size_t) i]->setBounds (px + (i % 8) * step, py + (i < 8 ? 478 : 604), ps, 112);
+            pads[(size_t) i]->setBounds (px + (i % 8) * step, py + (i < 8 ? 390 : 492), ps, 96);
     }
 
     void MCR7Editor::paint (juce::Graphics& g)
@@ -402,13 +432,16 @@ namespace mcr7::ui
         juce::Graphics::ScopedSaveState s (g);
         g.addTransform (content.getTransform());
 
-        // ---- bandeau de l'ecran de detail (ajout ANKS au-dessus de la machine)
-        g.setColour (juce::Colour (0xff1e2023));
-        g.fillRoundedRectangle (juce::Rectangle<float> (8.0f, 4.0f, (float) kW - 16.0f, (float) kDetailH - 8.0f), 10.0f);
+        // ---- bandeau de l'ecran 2 (ajout ANKS au-dessus de la machine, optionnel)
+        if (showDetail)
+        {
+            g.setColour (juce::Colour (0xff1e2023));
+            g.fillRoundedRectangle (juce::Rectangle<float> (8.0f, 4.0f, (float) kW - 16.0f, (float) kDetailH - 8.0f), 10.0f);
+        }
 
         // ---- facade
-        const float py = (float) kDetailH;
-        auto face = juce::Rectangle<float> (8.0f, py + 4.0f, (float) kW - 16.0f, (float) kPanelH - 14.0f);
+        const float py = (float) panelTop();
+        auto face = juce::Rectangle<float> (8.0f, py + 4.0f, (float) kW - 16.0f, (float) kPanelH - 12.0f);
         g.setColour (juce::Colours::black.withAlpha (0.6f));
         g.fillRoundedRectangle (face.translated (0.0f, 4.0f), 14.0f);
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xff26282b), 0.0f, face.getY(),
@@ -420,18 +453,18 @@ namespace mcr7::ui
 
         // marque
         g.setColour (print);
-        g.setFont (panelFont (30.0f, true));
-        g.drawText ("ANKS Labs", 44, (int) py + 16, 300, 38, juce::Justification::centredLeft);
-        g.setFont (panelFont (15.0f, true));
-        g.drawText ("GROOVEBOX", 980, (int) py + 18, 130, 34, juce::Justification::centredRight);
-        g.setFont (panelFont (34.0f, true));
-        g.drawText ("MCR7", 1118, (int) py + 12, 160, 42, juce::Justification::centredLeft);
-        g.setFont (panelFont (12.0f, true));
+        g.setFont (panelFont (24.0f, true));
+        g.drawText ("ANKS Labs", 40, (int) py + 10, 200, 30, juce::Justification::centredLeft);
+        g.setFont (panelFont (13.0f, true));
+        g.drawText ("GROOVEBOX", 1030, (int) py + 12, 130, 26, juce::Justification::centredRight);
+        g.setFont (panelFont (28.0f, true));
+        g.drawText ("MCR7", 1168, (int) py + 6, 120, 34, juce::Justification::centredLeft);
+        g.setFont (panelFont (11.0f, true));
         g.setColour (printDim);
-        g.drawText ("v" + juce::String (versionString()), 1290, (int) py + 26, 80, 20, juce::Justification::centredLeft);
+        g.drawText ("v" + juce::String (versionString()), 1300, (int) py + 16, 90, 18, juce::Justification::centredLeft);
         g.setColour (print);
         g.setFont (panelFont (13.0f, true));
-        g.drawText ("VALUE", 1262, (int) py + 172, 116, 18, juce::Justification::centred);
+        g.drawText ("VALUE", 1292, (int) py + 154, 106, 18, juce::Justification::centred);
 
         // titres de groupes, avec la fonction SHIFT dessous comme sur la machine
         auto groupTitle = [&] (const juce::String& text, int x, int y, int w, const juce::String& shiftText = {})
@@ -453,8 +486,8 @@ namespace mcr7::ui
                 g.drawText (shiftText, box, juce::Justification::centred);
             }
         };
-        groupTitle ("TRACK SEL", 46, (int) py + 296, 228, "EDIT");
-        groupTitle ("MEASURE", 46, (int) py + 462, 228, "EDIT");
+        groupTitle ("TRACK SEL", 40, (int) py + 256, 228, "EDIT");
+        groupTitle ("MEASURE", 40, (int) py + 394, 228, "EDIT");
 
         // LED de mesure (4)
         const int pages = numPages (selTrack());
@@ -463,21 +496,21 @@ namespace mcr7::ui
             const bool on = (padMode == PadMode::Seq && i == page) || (padMode != PadMode::Seq && i < pages && engine.playing.load()
                             && (int) std::floor (engine.position.load() / 4.0) % juce::jmax (1, pages) == i);
             g.setColour (on ? juce::Colour (0xffff4136) : juce::Colour (0xff3a3b3d));
-            g.fillEllipse (100.0f + (float) i * 40.0f, py + 572.0f, 9.0f, 9.0f);
+            g.fillEllipse (92.0f + (float) i * 40.0f, py + 482.0f, 9.0f, 9.0f);
         }
 
         // en-tetes des pistes 1-4 et CONTROL
         for (int t = 0; t < kNumTracks; ++t)
         {
-            auto b = juce::Rectangle<float> (330.0f + (float) t * 112.0f, py + 222.0f, 96.0f, 20.0f);
+            auto b = juce::Rectangle<float> (304.0f + (float) t * 116.0f, py + 196.0f, 100.0f, 18.0f);
             g.setColour (juce::Colour (0xffc9cacc));
             g.fillRect (b);
             g.setColour (juce::Colours::black);
-            g.setFont (panelFont (14.0f, true));
+            g.setFont (panelFont (13.0f, true));
             g.drawText (juce::String (t + 1), b, juce::Justification::centred);
         }
         {
-            auto b = juce::Rectangle<float> (792.0f, py + 222.0f, 452.0f, 20.0f);
+            auto b = juce::Rectangle<float> (780.0f, py + 196.0f, 476.0f, 18.0f);
             g.setColour (juce::Colour (0xffc9cacc));
             g.fillRect (b);
             g.setColour (juce::Colours::black);
@@ -486,24 +519,18 @@ namespace mcr7::ui
 
         // cadre de la zone des pads
         g.setColour (print);
-        g.drawLine (316.0f, py + 222.0f, 316.0f, py + 724.0f, 1.5f);
-        g.drawLine (1256.0f, py + 222.0f, 1256.0f, py + 724.0f, 1.5f);
-        g.drawLine (784.0f, py + 222.0f, 784.0f, py + 470.0f, 1.0f);
+        g.drawLine (290.0f, py + 196.0f, 290.0f, py + 588.0f, 1.5f);
+        g.drawLine (1270.0f, py + 196.0f, 1270.0f, py + 588.0f, 1.5f);
+        g.drawLine (770.0f, py + 196.0f, 770.0f, py + 376.0f, 1.0f);
         for (int t = 1; t < kNumTracks; ++t)
-            g.drawLine (322.0f + (float) t * 112.0f, py + 246.0f, 322.0f + (float) t * 112.0f, py + 460.0f, 0.6f);
+            g.drawLine (298.0f + (float) t * 116.0f, py + 218.0f, 298.0f + (float) t * 116.0f, py + 372.0f, 0.6f);
 
         // groupe PAD (crochet)
         g.setFont (panelFont (13.0f, true));
-        g.drawText ("PAD", 1276, (int) py + 384, 102, 16, juce::Justification::centred);
-        g.drawLine (1272.0f, py + 392.0f, 1300.0f, py + 392.0f, 1.2f);
-        g.drawLine (1352.0f, py + 392.0f, 1382.0f, py + 392.0f, 1.2f);
-        g.drawLine (1382.0f, py + 392.0f, 1382.0f, py + 640.0f, 1.2f);
-
-        // aide discrete
-        g.setColour (printDim.withAlpha (0.7f));
-        g.setFont (panelFont (11.0f));
-        g.drawText ("SHIFT : clic puis bouton (ou touche Maj).  Clic droit sur une piste : stop / lecture.  Espace : PLAY.",
-                    324, (int) py + 734, 930, 16, juce::Justification::centredLeft);
+        g.drawText ("PAD", 1292, (int) py + 314, 106, 16, juce::Justification::centred);
+        g.drawLine (1286.0f, py + 322.0f, 1318.0f, py + 322.0f, 1.2f);
+        g.drawLine (1372.0f, py + 322.0f, 1408.0f, py + 322.0f, 1.2f);
+        g.drawLine (1408.0f, py + 322.0f, 1408.0f, py + 552.0f, 1.2f);
     }
 
     void MCR7Editor::popup (const juce::String& title, const juce::String& value, int ms)
@@ -521,7 +548,7 @@ namespace mcr7::ui
     {
         const float scale = (float) getWidth() / (float) kW;
         content.setTransform (juce::AffineTransform::scale (scale));
-        content.setBounds (0, 0, kW, kH);
+        content.setBounds (0, 0, kW, curH());
         repaint();
     }
 
@@ -1322,7 +1349,10 @@ namespace mcr7::ui
         refreshChips();
         refreshButtons();
         repaintScreens();
-        repaint (0, getHeight() * kDetailH / kH, getWidth() * 320 / kW, getHeight() * 600 / kH);   // LED de mesure
+        {
+            const float sc = (float) getWidth() / (float) kW;   // LED de mesure
+            repaint ((int) (80 * sc), (int) ((panelTop() + 470) * sc), (int) (180 * sc), (int) (30 * sc));
+        }
     }
 
     void MCR7Editor::refreshButtons()

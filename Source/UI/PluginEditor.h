@@ -136,10 +136,14 @@ namespace mcr7::ui
         LookAndFeel lnf;
 
         juce::Component content;   // facade a taille fixe, mise a l'echelle
-        static constexpr int kW = 1400;                 // largeur de la facade
-        static constexpr int kDetailH = 240;            // ecran de detail au-dessus
-        static constexpr int kPanelH = 780;             // facade facon MC-101
-        static constexpr int kH = kDetailH + kPanelH;
+        static constexpr int kW = 1460;                 // largeur de la facade (format MC-101 : env. 2,4 x plus large que haute)
+        static constexpr int kDetailH = 230;            // ecran 2 (optionnel) au-dessus
+        static constexpr int kPanelH = 600;             // facade facon MC-101
+        bool showDetail = false;                        // bouton ECRAN 2
+        int curH() const { return kPanelH + (showDetail ? kDetailH : 0); }
+        int panelTop() const { return showDetail ? kDetailH : 0; }
+        void applyWindowSize (int preferredWidth);
+        void toggleDetail();
 
         Display mainScreen { Display::Mode::Main };
         Display detailScreen { Display::Mode::Detail };
@@ -151,6 +155,7 @@ namespace mcr7::ui
                     btnMod { "MOD", "MOTION" }, btnFx { "FX", "COPY" };
         Knob fxPrm, fxDepth;
         PanelButton btnMfx { "MULTI FX", "EDIT" };
+        PanelButton btnDetail { "ECRAN 2" };
         std::array<juce::Slider, kNumTracks> faders;
         std::array<std::unique_ptr<PanelButton>, kNumTracks> trackSel;
         PanelButton btnMeasPrev { "<" }, btnMeasNext { ">" };

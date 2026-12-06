@@ -2,6 +2,27 @@
 
 namespace mcr7::ui
 {
+
+    namespace
+    {
+        // une ligne avec un texte a gauche et un a droite : chacun a sa zone, rien ne se chevauche,
+        // un texte trop long retrecit (puis se coupe) au lieu de deborder
+        void drawPair (juce::Graphics& g, juce::Rectangle<int> r,
+                       const juce::String& left, const juce::Font& lf, juce::Colour lc,
+                       const juce::String& right, const juce::Font& rf, juce::Colour rc, float rightMax = 0.5f)
+        {
+            juce::GlyphArrangement ga;
+            ga.addLineOfText (rf, right, 0.0f, 0.0f);
+            const int need = (int) std::ceil (ga.getBoundingBox (0, -1, true).getWidth()) + 4;
+            auto rr = r.removeFromRight (juce::jmin (need, (int) ((float) r.getWidth() * rightMax)));
+            r.removeFromRight (10);
+            g.setFont (rf); g.setColour (rc);
+            g.drawFittedText (right, rr, juce::Justification::centredRight, 1, 0.6f);
+            g.setFont (lf); g.setColour (lc);
+            g.drawFittedText (left, r, juce::Justification::centredLeft, 1, 0.6f);
+        }
+    }
+
     // ecran principal : LCD vert-jaune retroeclaire (comme la machine) ; ecran de detail : sombre
     juce::Colour Display::bg() const  { return mode == Mode::Main ? juce::Colour (0xffb9cf6a) : Colours::screenBg; }
     juce::Colour Display::ink() const { return mode == Mode::Main ? juce::Colour (0xff1c2410) : Colours::screenText; }
@@ -50,9 +71,9 @@ namespace mcr7::ui
                 g.drawRect (box, 2);
                 auto b = box.reduced (10, 6);
                 g.setFont (screenFont (14.0f, true));
-                g.drawText (popupTitle, b.removeFromTop (22), juce::Justification::centred);
+                g.drawFittedText (popupTitle, b.removeFromTop (22), juce::Justification::centred, 1, 0.6f);
                 g.setFont (screenFont (28.0f, true));
-                g.drawFittedText (popupValue, b, juce::Justification::centred, 1);
+                g.drawFittedText (popupValue, b, juce::Justification::centred, 2, 0.5f);
             }
         }
         else
@@ -96,17 +117,14 @@ namespace mcr7::ui
         const auto& tr = home.tracks[(size_t) sel];
 
         auto top = r.removeFromTop (20);
-        g.setColour (ink());
-        g.setFont (screenFont (14.0f, true));
-        g.drawText ("TR" + juce::String (sel + 1) + " " + tr.type + "  " + tr.clip, top, juce::Justification::centredLeft);
-        g.setFont (screenFont (13.0f));
-        g.drawText (juce::String (home.rec ? "REC " : "") + home.tempo, top, juce::Justification::centredRight);
+        drawPair (g, top, "TR" + juce::String (sel + 1) + " " + tr.type + "  " + tr.clip, screenFont (14.0f, true), ink(),
+                  juce::String (home.rec ? "REC " : "") + home.tempo, screenFont (13.0f), ink(), 0.45f);
 
         // nom du son en grand (VALUE le change)
         auto mid = r.removeFromTop (r.getHeight() - 52);
         g.setColour (dim());
         g.setFont (screenFont (12.0f));
-        g.drawText (tr.category, mid.removeFromTop (16), juce::Justification::centredLeft);
+        g.drawFittedText (tr.category, mid.removeFromTop (16), juce::Justification::centredLeft, 1, 0.6f);
         g.setColour (ink());
         g.setFont (screenFont (30.0f, true));
         g.drawFittedText (tr.sound, mid, juce::Justification::centredLeft, 1);
@@ -121,13 +139,11 @@ namespace mcr7::ui
         auto top = r.removeFromTop (20);
         g.setColour (ink());
         g.setFont (screenFont (14.0f, true));
-        g.drawText (m.title, top, juce::Justification::centredLeft);
+        g.drawFittedText (m.title, top, juce::Justification::centredLeft, 1, 0.6f);
 
         auto sec = r.removeFromTop (24);
-        g.setFont (screenFont (16.0f, true));
-        g.drawText ("< " + m.current().name + " >", sec, juce::Justification::centredLeft);
-        g.setFont (screenFont (13.0f));
-        g.drawText ("PAGE " + juce::String (m.page() + 1) + "/" + juce::String (m.numPages()), sec, juce::Justification::centredRight);
+        drawPair (g, sec, "< " + m.current().name + " >", screenFont (16.0f, true), ink(),
+                  "PAGE " + juce::String (m.page() + 1) + "/" + juce::String (m.numPages()), screenFont (13.0f), ink(), 0.35f);
 
         std::array<juce::String, 4> names, values;
         int selected = -1;
@@ -145,7 +161,7 @@ namespace mcr7::ui
     {
         g.setColour (ink());
         g.setFont (screenFont (15.0f, true));
-        g.drawText (stepEdit.title, r.removeFromTop (26), juce::Justification::centredLeft);
+        g.drawFittedText (stepEdit.title, r.removeFromTop (26), juce::Justification::centredLeft, 1, 0.6f);
         paintCells (g, r.reduced (0, 6), stepEdit.names, stepEdit.values, -1);
     }
 
@@ -155,11 +171,8 @@ namespace mcr7::ui
         const auto txt = ink(), dm = dim();
 
         auto top = r.removeFromTop (20);
-        g.setColour (txt);
-        g.setFont (screenFont (15.0f, true));
-        g.drawText (home.project, top, juce::Justification::centredLeft);
-        g.setFont (screenFont (13.0f));
-        g.drawText (home.position + "   " + home.tempo + "   " + (home.playing ? "PLAY" : "STOP"), top, juce::Justification::centredRight);
+        drawPair (g, top, home.project, screenFont (15.0f, true), txt,
+                  home.position + "   " + home.tempo + "   " + (home.playing ? "PLAY" : "STOP"), screenFont (13.0f), txt, 0.5f);
         r.removeFromTop (6);
 
         // pistes
@@ -175,16 +188,16 @@ namespace mcr7::ui
             auto c = col.reduced (8, 6);
             g.setColour (Colours::track (t));
             g.setFont (screenFont (13.0f, true));
-            g.drawText ("TRACK " + juce::String (t + 1) + "  " + tr.type, c.removeFromTop (18), juce::Justification::centredLeft);
+            g.drawFittedText ("TRACK " + juce::String (t + 1) + "  " + tr.type, c.removeFromTop (18), juce::Justification::centredLeft, 1, 0.6f);
             g.setColour (txt);
             g.setFont (screenFont (17.0f, true));
             g.drawFittedText (tr.sound, c.removeFromTop (24), juce::Justification::centredLeft, 1);
             g.setColour (dm);
             g.setFont (screenFont (12.0f));
-            g.drawText (tr.category, c.removeFromTop (16), juce::Justification::centredLeft);
+            g.drawFittedText (tr.category, c.removeFromTop (16), juce::Justification::centredLeft, 1, 0.6f);
             g.setColour (tr.running ? txt : dm);
             g.setFont (screenFont (13.0f, true));
-            g.drawText (tr.clip, c.removeFromTop (18), juce::Justification::centredLeft);
+            g.drawFittedText (tr.clip, c.removeFromTop (18), juce::Justification::centredLeft, 1, 0.6f);
 
             auto m = c.removeFromBottom (6);
             g.setColour (dm.withAlpha (0.3f));
@@ -194,13 +207,9 @@ namespace mcr7::ui
         }
 
         r.removeFromTop (6);
-        g.setColour (txt);
-        g.setFont (screenFont (13.0f));
-        g.drawText (home.mode, r, juce::Justification::centredLeft);
-        g.setColour (dm);
         juce::String knobs = home.bank + " :";
         for (int i = 0; i < 4; ++i) knobs << "  C" << (i + 1) << " " << home.knobNames[(size_t) i] << " " << home.knobValues[(size_t) i];
-        g.drawText (knobs, r, juce::Justification::centredRight);
+        drawPair (g, r, home.mode, screenFont (13.0f), txt, knobs, screenFont (13.0f), dm, 0.6f);
     }
 
     void Display::paintDetailMenu (juce::Graphics& g, juce::Rectangle<int> r)
@@ -209,12 +218,8 @@ namespace mcr7::ui
         const auto txt = ink(), dm = dim();
 
         auto top = r.removeFromTop (20);
-        g.setColour (txt);
-        g.setFont (screenFont (15.0f, true));
-        g.drawText (m.title, top, juce::Justification::centredLeft);
-        g.setColour (dm);
-        g.setFont (screenFont (12.0f));
-        g.drawText ("< > page   SHIFT + < > section   VALUE regle   clic VALUE = ENTER   EXIT ferme", top, juce::Justification::centredRight);
+        drawPair (g, top, m.title, screenFont (15.0f, true), txt,
+                  "< > page   SHIFT + < > section   VALUE regle   clic VALUE = ENTER   EXIT ferme", screenFont (12.0f), dm, 0.55f);
         r.removeFromTop (4);
 
         // cases (partials, couches...)
@@ -235,7 +240,7 @@ namespace mcr7::ui
                 }
                 g.setColour (c.selected ? txt : dm);
                 g.setFont (screenFont (12.0f, true));
-                g.drawText (c.text, b.withTrimmedLeft (20), juce::Justification::centredLeft);
+                g.drawFittedText (c.text, b.withTrimmedLeft (20), juce::Justification::centredLeft, 1, 0.6f);
                 chipAreas.push_back ({ i, b });
                 x += 110;
             }
@@ -259,7 +264,7 @@ namespace mcr7::ui
             }
             g.setColour (i == m.tab ? bg() : dm);
             g.setFont (screenFont (13.0f, i == m.tab));
-            g.drawText (m.tabs[(size_t) i].name, b.reduced (6, 0), juce::Justification::centredLeft);
+            g.drawFittedText (m.tabs[(size_t) i].name, b.reduced (6, 0), juce::Justification::centredLeft, 1, 0.6f);
             tabAreas.push_back ({ i, b });
         }
 
@@ -293,8 +298,9 @@ namespace mcr7::ui
             if (onPage) label = "C" + juce::String (i % 4 + 1) + " " + label;
             else if (it.action) label = "> " + label;
             else label = "   " + label;
-            g.drawText (label, b.reduced (4, 0), juce::Justification::centredLeft);
-            if (it.value) g.drawText (it.value(), b.reduced (6, 0), juce::Justification::centredRight);
+            const auto rowCol = sel ? bg() : (onPage ? txt : dm);
+            drawPair (g, b.reduced (5, 0), label, screenFont (13.0f, sel || onPage), rowCol,
+                      it.value ? it.value() : juce::String(), screenFont (13.0f, sel || onPage), rowCol, 0.45f);
             rowAreas.push_back ({ i, b });
         }
     }

@@ -51,7 +51,7 @@ static void snap (juce::AudioProcessorEditor& ed, const juce::String& name)
 {
     // laisse passer quelques rafraichissements
     for (int i = 0; i < 6; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
-    ed.setSize (1400, 1020);
+    ed.setSize (1460, (int) std::lround (1460.0 * ed.getHeight() / ed.getWidth()));
     auto img = ed.createComponentSnapshot (ed.getLocalBounds());
     juce::File f ("/tmp/snap_" + name + ".png");
     f.deleteFile();
@@ -175,6 +175,12 @@ int main()
     findDisplay (*ed)->onTabClicked (2);
     snap (*ed, "15_master");
     click (*ed, "EXIT");
+
+    click (*ed, "ECRAN 2");
+    click (*ed, "SHIFT"); click (*ed, "SOUND");
+    snap (*ed, "16_ecran2");
+    click (*ed, "EXIT");
+    click (*ed, "ECRAN 2");
     ed.reset();
     return 0;
 }

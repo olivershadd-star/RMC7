@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v0.8.1 — 2026-12-06
+- La fenetre reprend le format du MC-101 (rectangle large, 1460 x 600) au lieu d'un carre.
+- Elle s'ouvre a une taille qui tient dans l'ecran (mise a l'echelle de Windows comprise).
+- L'ecran de detail devient optionnel : bouton ECRAN 2.
+- Les textes des ecrans ne se chevauchent plus et retrecissent au lieu de deborder.
+
 ## v0.8.0 — 2026-12-06
 Effets et mixage.
 - 10 nouveaux MFX : CHORUS, FLANGER, PHASER, AUTO WAH, TREMOLO, AUTO PAN, COMPRESSOR, LIMITER, 3BAND EQ, PITCH SHIFTER (30 au total).
