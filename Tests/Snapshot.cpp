@@ -121,6 +121,19 @@ int main()
     click (*ed, "SHIFT"); click (*ed, "MOD");
     findDisplay (*ed)->onTabClicked (1);
     snap (*ed, "9_motion");
+    click (*ed, "EXIT");
+
+    // SCATTER
+    click (*ed, "SCATTER");
+    pads[4]->onPress (4, {});
+    snap (*ed, "10_scatter");
+    click (*ed, "SCATTER");
+
+    // NOTE SETTING : CHORD + ARP
+    click (*ed, "SHIFT"); click (*ed, "NOTE");
+    findDisplay (*ed)->onTabClicked (2);
+    snap (*ed, "11_note_arp");
+    click (*ed, "EXIT");
     ed.reset();
     return 0;
 }

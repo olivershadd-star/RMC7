@@ -164,9 +164,24 @@ namespace mcr7::ui
         };
 
         btnClip.onClick    = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) openClipEdit(); else setPadMode (PadMode::Clip); };
-        btnSeq.onClick     = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) comingSoon ("FIRST/LAST STEP", "v0.5"); else setPadMode (PadMode::Seq); };
+        btnSeq.onClick     = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) openStepRange(); else setPadMode (PadMode::Seq); };
         btnNote.onClick    = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) openNoteSetting(); else setPadMode (PadMode::Note); };
-        btnScatter.onClick = [this] (const juce::ModifierKeys& m) { juce::ignoreUnused (consumeShift (m)); comingSoon ("SCATTER", "v0.5"); };
+        btnScatter.onClick = [this] (const juce::ModifierKeys& m)
+        {
+            if (consumeShift (m)) { openScatterEdit(); return; }
+            if (padMode == PadMode::Scatter)
+            {
+                // deuxieme appui : coupe le SCATTER et revient au mode de pads precedent
+                project.scatterOn.store (false);
+                setPadMode (padModeBeforeScatter);
+            }
+            else
+            {
+                padModeBeforeScatter = padMode;
+                setPadMode (PadMode::Scatter);
+                popup ("SCATTER", "pads 1-10 : type   VALUE : depth   pad 16 : OFF", 1400);
+            }
+        };
 
         // ---- C1-C4
         for (int i = 0; i < 4; ++i)
@@ -744,6 +759,13 @@ namespace mcr7::ui
             return;
         }
 
+        if (padMode == PadMode::Scatter)
+        {
+            juce::ignoreUnused (shift);
+            scatterPad (pad);
+            return;
+        }
+
         // NOTE
         UiEvent e;
         e.kind = UiEvent::NoteOn;
@@ -810,6 +832,14 @@ namespace mcr7::ui
             }
             bindKnobs();
             repaintScreens();
+            return;
+        }
+
+        if (padMode == PadMode::Scatter)
+        {
+            const int d = juce::jlimit (1, 10, project.global.get (GlobalP::ScatterDepth) + delta);
+            project.global.set (globalDefs, GlobalP::ScatterDepth, d);
+            popup ("SCATTER DEPTH", juce::String (d), 600);
             return;
         }
 
@@ -1185,6 +1215,8 @@ namespace mcr7::ui
         btnClip.lit = padMode == PadMode::Clip;
         btnSeq.lit  = padMode == PadMode::Seq;
         btnNote.lit = padMode == PadMode::Note;
+        btnScatter.lit = padMode == PadMode::Scatter || project.scatterOn.load();
+        btnScatter.blink = project.scatterOn.load() && padMode != PadMode::Scatter;
         btnRec.lit  = engine.recArmed.load();
         btnRec.ledColour = Colours::warn;
         btnRec.blink = engine.recArmed.load() && ! engine.playing.load();
@@ -1207,7 +1239,7 @@ namespace mcr7::ui
             b.repaint();
         }
 
-        for (auto* b : { &btnShift, &btnSound, &btnFilter, &btnMod, &btnFx, &btnClip, &btnSeq, &btnNote,
+        for (auto* b : { &btnShift, &btnSound, &btnFilter, &btnMod, &btnFx, &btnClip, &btnSeq, &btnNote, &btnScatter,
                          &btnRec, &btnPlay, &btnProject, &btnMeasPrev, &btnMeasNext })
             b->repaint();
     }
@@ -1284,6 +1316,19 @@ namespace mcr7::ui
                 if (step == stepSel) { p.colour = Colours::warn; p.brightness = 1.0f; }
                 if (playing && step == playStep) p.outline = true;
             }
+            else if (padMode == PadMode::Scatter)
+            {
+                const int type = project.global.get (GlobalP::ScatterType);
+                const bool on = project.scatterOn.load();
+                p.colour = Colours::warn;
+                if (i < kNumScatterTypes)
+                {
+                    p.label = scatterTypeNames[i];
+                    p.brightness = (i == type) ? (on ? 1.0f : 0.45f) : 0.12f;
+                    if (i == type) p.outline = true;
+                }
+                else if (i == 15) { p.label = "OFF"; p.brightness = on ? 0.2f : 0.05f; }
+            }
             else // NOTE
             {
                 if (isDrum (t))
@@ -1351,6 +1396,11 @@ namespace mcr7::ui
             case PadMode::Seq:
                 h.mode = "PAD: SEQ  MEAS " + juce::String (page + 1) + "/" + juce::String (numPages (t))
                        + (isDrum (t) ? "  INST " + two (selInst() + 1) : "");
+                break;
+            case PadMode::Scatter:
+                h.mode = juce::String ("PAD: SCATTER  ") + scatterTypeNames[project.global.get (GlobalP::ScatterType)]
+                       + "  DEPTH " + juce::String (project.global.get (GlobalP::ScatterDepth))
+                       + (project.scatterOn.load() ? "  ON" : "  OFF");
                 break;
             case PadMode::Note:
                 h.mode = "PAD: NOTE  OCT " + formatParam (globalDefs[GlobalP::NoteOctave], project.global.get (GlobalP::NoteOctave));
@@ -1921,9 +1971,80 @@ namespace mcr7::ui
 
     void MCR7Editor::openNoteSetting()
     {
+        const int t = selTrack();
+        auto& tr = track (t);
         auto m = std::make_unique<Menu>();
-        m->title = "NOTE MODE SETTING";
+        m->title = "NOTE MODE SETTING  TRACK " + juce::String (t + 1);
         m->tabs.push_back (pageFromDefs ("NOTE", project.global, globalDefs));
+        if (! isDrum (t))
+        {
+            m->tabs.push_back (pageFromDefs ("CHORD", tr.mix, trackDefs));
+            m->tabs.push_back (pageFromDefs ("ARP", tr.mix, trackDefs));
+        }
+        openMenu (std::move (m), [this] { openNoteSetting(); });
+    }
+
+    void MCR7Editor::openStepRange()
+    {
+        const int t = selTrack();
+        auto& tr = track (t);
+        const int c = tr.queuedClip.load() >= 0 ? tr.queuedClip.load() : tr.currentClip.load();
+        auto& clip = tr.clips[(size_t) c];
+        auto m = std::make_unique<Menu>();
+        m->title = "FIRST/LAST STEP  TRACK " + juce::String (t + 1) + "  CLIP " + two (c + 1);
+        MenuTab tab;
+        tab.name = "STEP";
+        tab.items.push_back (paramItem (clip.settings, clipDefs, ClipP::FirstStep, "First Step"));
+        tab.items.push_back (paramItem (clip.settings, clipDefs, ClipP::StepLen, "Last Step"));
+        tab.items.push_back (actionItem ("TOUT LE CLIP (First = 1)", [this, t, c]
+        {
+            track (t).clips[(size_t) c].settings.set (clipDefs, ClipP::FirstStep, 1);
+            popup ("FIRST STEP", "1");
+        }));
+        m->tabs.push_back (std::move (tab));
+        openMenu (std::move (m), [this] { openStepRange(); });
+    }
+
+    void MCR7Editor::scatterPad (int pad)
+    {
+        if (pad == 15)
+        {
+            project.scatterOn.store (false);
+            popup ("SCATTER", "OFF", 600);
+        }
+        else if (pad < kNumScatterTypes)
+        {
+            const bool same = project.global.get (GlobalP::ScatterType) == pad;
+            if (same && project.scatterOn.load())
+                project.scatterOn.store (false);
+            else
+            {
+                project.global.set (globalDefs, GlobalP::ScatterType, pad);
+                project.scatterOn.store (true);
+            }
+            popup ("SCATTER " + juce::String (pad + 1), juce::String (scatterTypeNames[pad])
+                   + (project.scatterOn.load() ? "  ON" : "  OFF"), 700);
+        }
+        refreshButtons();
+    }
+
+    void MCR7Editor::openScatterEdit()
+    {
+        auto m = std::make_unique<Menu>();
+        m->title = "SCATTER EDIT";
+        MenuTab tab = pageFromDefs ("SCATTER", project.global, globalDefs);
+        tab.items.insert (tab.items.begin(), pickerItem ("SCATTER", 0, 1,
+                              [this] { return project.scatterOn.load() ? 1 : 0; },
+                              [this] (int v) { project.scatterOn.store (v == 1); refreshButtons(); },
+                              [] (int v) { return juce::String (v == 1 ? "ON" : "OFF"); }));
+        m->tabs.push_back (std::move (tab));
+
+        MenuTab sw;
+        sw.name = "TRACK SW";
+        for (int t = 0; t < kNumTracks; ++t)
+            sw.items.push_back (paramItem (project.tracks[(size_t) t].mix, trackDefs, TrackP::ScatterSw,
+                                           "Track " + juce::String (t + 1)));
+        m->tabs.push_back (std::move (sw));
         openMenu (std::move (m), nullptr);
     }
 

@@ -115,6 +115,7 @@ namespace mcr7
         enum TrackType{ TrackTone, TrackDrum };
         enum VoiceModes { VoiceMulti, VoiceSingle };
         enum EnvModes { EnvNoSus, EnvSustain };
+        enum ArpStyles { ArpUp, ArpDown, ArpUpDown, ArpRandom, ArpPlayed };
     }
 
     // --------------------------------------------------------------- DRUM : instrument
@@ -145,13 +146,20 @@ namespace mcr7
     // --------------------------------------------------------------- PISTE (mixage)
     namespace TrackP
     {
-        enum : int { Level, Pan, RevSend, DlySend, Count };
+        enum : int
+        {
+            Level, Pan, RevSend, DlySend,
+            ScatterSw,                                        // la piste passe dans le SCATTER
+            ArpSw, ArpStyle, ArpRate, ArpOct, ArpGate,        // arpegiateur (pistes de synthe)
+            ChordSw, ChordType, ChordInv,                     // accords (pistes de synthe)
+            Count
+        };
     }
 
     // --------------------------------------------------------------- CLIP (reglages du clip)
     namespace ClipP
     {
-        enum : int { StepLen, Scale, Mode, Shuffle, Transpose, Motion, Count };
+        enum : int { StepLen, Scale, Mode, Shuffle, Transpose, Motion, FirstStep, Count };
     }
 
     // --------------------------------------------------------------- GLOBAL (projet + effets)
@@ -163,6 +171,7 @@ namespace mcr7
             RevTime, RevDamp, RevWidth, RevLevel,
             DlyTime, DlyFeedback, DlyHfDamp, DlyLevel,
             InputQtz, PadVelo, NoteOctave, NoteTranspose,
+            ScatterType, ScatterDepth,
             Count
         };
     }
@@ -180,6 +189,10 @@ namespace mcr7
     // Duree d'une note de delay / LFO en noires
     double noteValueToQuarters (int index);
     extern const char* const noteValueNames[];
+    constexpr int kNumChordTypes = 14;
+    int chordIntervals (int type, int* out);   // renvoie le nombre de notes (max 4)
+    constexpr int kNumScatterTypes = 10;
+    extern const char* const scatterTypeNames[];
     constexpr int kNumNoteValues = 12;
 
     // Bloc de parametres a valeurs entieres, lisibles depuis le thread audio

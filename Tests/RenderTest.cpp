@@ -324,6 +324,97 @@ int main (int argc, char** argv)
         std::printf ("  KIT %-12s peak=%.3f %s\n", kitPresetName (k), pk, okk ? "" : "<-- A VERIFIER");
     }
 
+    // ---------------------------------------------------------- ARPEGGIO + CHORD (a l'arret, horloge propre)
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
+        auto& mx = pr.tracks[1].mix;
+        mx.set (trackDefs, TrackP::ChordSw, 1);
+        mx.set (trackDefs, TrackP::ChordType, 3);   // m7
+        mx.set (trackDefs, TrackP::ArpSw, 1);
+        mx.set (trackDefs, TrackP::ArpOct, 2);
+        UiEvent e; e.kind = UiEvent::NoteOn; e.track = 1; e.a = 48; e.b = 100; en.push (e);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        std::vector<int> seen;
+        double pk = 0.0;
+        for (int k = 0; k < 200; ++k)
+        {
+            b.clear(); en.process (b, m, host);
+            pk = std::max (pk, (double) b.getMagnitude (0, block));
+            const int ln = en.lastNote[1].load();
+            if (seen.empty() || seen.back() != ln) seen.push_back (ln);
+            if (k == 150) { UiEvent o; o.kind = UiEvent::NoteOff; o.track = 1; o.a = 48; en.push (o); }
+        }
+        double tail = 0.0;
+        for (int k = 0; k < 150; ++k) { b.clear(); en.process (b, m, host); if (k > 100) tail = std::max (tail, (double) b.getMagnitude (0, block)); }
+        std::printf ("arp+chord : %d notes successives, peak=%.3f, apres relache=%.4f\n", (int) seen.size(), pk, tail);
+        if (seen.size() < 8 || pk < 0.02 || tail > 0.01) ++presetFail;
+    }
+
+    // ---------------------------------------------------------- FIRST STEP
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (t == 1);
+        auto& c = pr.tracks[1].clips[0];
+        c.clear();
+        c.settings.set (clipDefs, ClipP::FirstStep, 5);
+        c.settings.set (clipDefs, ClipP::StepLen, 8);
+        UiEvent e; e.kind = UiEvent::Play; en.push (e);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        int minStep = 99, maxStep = -1;
+        for (int k = 0; k < 400; ++k)
+        {
+            b.clear(); en.process (b, m, host);
+            const int ps = en.playStep[1].load();
+            if (ps >= 0) { minStep = std::min (minStep, ps); maxStep = std::max (maxStep, ps); }
+        }
+        std::printf ("first/last step : pas joues %d..%d\n", minStep + 1, maxStep + 1);
+        if (minStep != 4 || maxStep != 7) ++presetFail;
+    }
+
+    // ---------------------------------------------------------- SCATTER (10 types)
+    for (int st = 0; st < kNumScatterTypes; ++st)
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        pr.global.set (globalDefs, GlobalP::ScatterType, st);
+        pr.global.set (globalDefs, GlobalP::ScatterDepth, 10);
+        UiEvent e; e.kind = UiEvent::Play; en.push (e);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        double diff = 0.0, pk = 0.0; int nanc = 0;
+        // meme morceau avec et sans SCATTER : on mesure la difference
+        Project ref; MachineEngine er (ref); er.prepare (sr, block);
+        for (auto* pp : { &pr, &ref })
+        {
+            auto& dc = pp->tracks[0].clips[0];
+            for (int s2 = 0; s2 < 16; ++s2) dc.drum[(size_t) s2][s2 % 4 == 0 ? 0 : 3].vel.store (110);
+            dc.drum[4][1].vel.store (110); dc.drum[12][1].vel.store (110);
+        }
+        UiEvent e2; e2.kind = UiEvent::Play; er.push (e2);
+        juce::AudioBuffer<float> rb (2, block);
+        for (int k = 0; k < 600; ++k)
+        {
+            if (k == 100) pr.scatterOn.store (true);
+            b.clear(); rb.clear();
+            en.process (b, m, host); er.process (rb, m, host);
+            for (int i = 0; i < block; ++i)
+            {
+                const float x = b.getSample (0, i);
+                if (! std::isfinite (x)) ++nanc;
+                pk = std::max (pk, (double) std::abs (x));
+                if (k > 100) diff += std::abs (x - rb.getSample (0, i));
+            }
+        }
+        const bool oks = nanc == 0 && diff > 1.0 && pk < 0.999;
+        if (! oks) ++presetFail;
+        std::printf ("  SCATTER %-10s difference=%.1f peak=%.3f %s\n", scatterTypeNames[st], diff, pk, oks ? "" : "<-- A VERIFIER");
+    }
+
     std::printf ("sons a verifier : %d\n", presetFail);
 
     const bool pass = presetFail == 0 && bad == 0 && peak > 0.05 && peak <= 1.0 && rms > 0.01 && ok

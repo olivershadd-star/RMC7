@@ -1,5 +1,15 @@
 # Journal des versions
 
+## v0.5.0 — 2026-12-06
+Jeu en direct.
+- SCATTER : 10 types (STUTTER, REPEAT, REVERSE, GATE, TAPE STOP, HALF SPEED, ROLL, BREAK, GLITCH, CHAOS),
+  profondeur 1-10 sur VALUE, cale sur le tempo, choix des pistes concernees (SHIFT + SCATTER).
+- ARPEGGIO par piste : UP, DOWN, UP&DOWN, RANDOM, AS PLAYED, vitesse en valeurs de note, 1-4 octaves, gate.
+  Il tourne aussi a l'arret, et ses notes s'enregistrent dans le clip quand REC est arme.
+- CHORD par piste : 14 accords (MAJ, MIN, 7, m7, MAJ7, SUS2, SUS4, 5TH, OCT, DIM, AUG, m9, ADD9, 6) et renversements.
+- FIRST/LAST STEP (SHIFT + SEQ) : ne joue qu'une partie du clip.
+- Banque de sons portee a 128 sons ANKS en 9 categories (nouvelles : PLUCK, STRINGS, BELL, SEQ).
+
 ## v0.4.0 — 2026-12-06
 La facade du MC-101.
 - Facade refaite d'apres la vraie machine : VOLUME, MULTI FX, FX PRM, FX DEPTH, ecran, VALUE en haut ;
@@ -53,8 +63,7 @@ Première version jouable.
 - Projet : sauvegarde dans le set Ableton et en fichier .mcr7 ; glisser-deposer de samples et de projets.
 
 ## Prevu
-- Banque de sons elargie (environ 128 sons ANKS).
-- v0.5 : piste LOOPER avec time stretch, SCATTER, CHORD, arpegiateur, Clip Chain, banques de scenes, FIRST/LAST STEP.
-- v0.6 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP, son par clip (Sound Src CLIP).
+- v0.6 : piste LOOPER avec time stretch, Clip Chain, banques de scenes.
+- v0.7 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP, son par clip (Sound Src CLIP).
 - v1.0 : finitions et reglages compares a l'oreille.
 - v2.0 : version 8 pistes.

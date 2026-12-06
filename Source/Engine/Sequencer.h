@@ -8,6 +8,7 @@
 #include "DrumEngine.h"
 #include "GlobalFx.h"
 #include "Mfx.h"
+#include "Scatter.h"
 
 // Le coeur de la machine : sequenceur des clips, lancement des clips a la mesure,
 // enregistrement des pads, rendu des 4 pistes et des effets globaux.
@@ -91,6 +92,12 @@ namespace mcr7
         void dispatch (const Ev& e);
         bool wasJustRecorded (int track, long long k, int value);
         void applyMotion (int track, const Clip& clip, int step);
+        int  stepIndex (const Clip& clip, long long k) const;
+        int  chordFor (int track, int root, int* out) const;
+        void soundNoteOn (int track, int note, int vel, double ppq, int sample);
+        void soundNoteOff (int track, int note, double ppq, int sample);
+        void arpRange (int track, double r0, double r1, double spq, int base);
+        void arpRelease (int track, double ppq, int sample);
 
         std::array<ToneEngine, kNumTracks> tones;
         std::array<DrumEngine, kNumTracks> drums;
@@ -128,5 +135,26 @@ namespace mcr7
         std::vector<float> revL, revR, dlyL, dlyR, mixL, mixR;
 
         juce::Random rng;
+
+        // ---- ARPEGGIO + CHORD
+        struct ArpState
+        {
+            std::array<int8_t, 16> held {};   // notes tenues, dans l'ordre de jeu
+            int nHeld = 0;
+            int pos = 0;
+            int vel = 100;
+            int cur = -1;                     // note qui sonne
+            double offPpq = 0.0;
+            long long lastTick = -1;
+            double freePpq = 0.0;             // horloge quand la machine est a l'arret
+        };
+        std::array<ArpState, kNumTracks> arp;
+        // notes reellement jouees pour chaque touche (accords) : -1 = vide
+        std::array<std::array<std::array<int8_t, 4>, 128>, kNumTracks> chordMap;
+
+        // ---- SCATTER
+        Scatter scatter;
+        std::vector<float> sctL, sctR;
+        double freeClock = 0.0;
     };
 }

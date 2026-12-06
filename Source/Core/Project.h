@@ -195,6 +195,7 @@ namespace mcr7
         ParamBlock<GlobalP::Count> global;
         MfxSlot globalMfx;                          // MULTI FX global (bouton MULTI FX)
         std::atomic<bool> globalMfxOn { false };
+        std::atomic<bool> scatterOn { false };      // bouton SCATTER (non sauvegarde)
         juce::String name { "INIT PROJECT" };
 
         void reset();

@@ -255,22 +255,211 @@ namespace mcr7
             { "INIT TONE", "INIT", [] (Ed&) {} },
         };
 
-        constexpr int kNumPresets = (int) (sizeof (presets) / sizeof (presets[0]));
+
+        // ------------------------------------------------------------------ banque etendue
+        // Sons simples decrits par une ligne : oscillateurs, filtre, enveloppes, LFO, effet.
+        //  w : forme (0 SAW 1 SQR 2 TRI 3 SIN 4 RAMP 5 JUNO 6 TRI2 7 TRI3 8 SIN2, 10 SUPERSAW, 11 NOISE), -1 = aucun
+        //  f : filtre  L/B/H = TVF LPF/BPF/HPF, J/M/P = VCF JP/M/P, - = sans
+        struct Recipe
+        {
+            const char* name; const char* cat;
+            int w1, w2, c2, f2;
+            char f; int cut, res, fenv, fdec;
+            int a, d, s, r;
+            int mono, oct;
+            int lfoRate, lfoPitch, lfoFilter, lfoAmp;
+            int uni, mfx, m0;
+        };
+
+        const Recipe recipes[] =
+        {
+            // name              cat        w1  w2  c2   f2  f    cut  res fenv fdec   A    D     S    R   mono oct  lfoR lP lF lA  uni mfx                   m0
+            { "DEEP SUB",       "BASS",     3, -1,   0,  0, 'L', 500,   0,  0,   0,   0,  600, 1023, 150, 1, -1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "808 BASS",       "BASS",     3,  2,  12,  0, 'L', 600,   0,  0,   0,   0,  760,    0, 500, 1, -1,   0, 0, 0, 0,  0, Mfx::Saturator,       40 },
+            { "MOOG BASS",      "BASS",     0,  1, -12,  0, 'M', 420, 500, 40, 300,   0,  450,  800, 120, 1, -1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "DIRTY BASS",     "BASS",     0,  0,   0,  8, 'J', 520, 300, 30, 350,   0,  500, 1023, 150, 1, -1,   0, 0, 0, 0,  0, Mfx::Distortion,      50 },
+            { "SQUARE BASS",    "BASS",     1, -1,   0,  0, 'P', 480, 300, 30, 280,   0,  500,  900, 120, 1, -1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "BUZZ BASS",      "BASS",     4, -1,   0,  0, 'M', 350, 700, 45, 250,   0,  500,  900, 120, 1, -1,   0, 0, 0, 0,  0, Mfx::Fuzz,            60 },
+            { "HOLLOW BASS",    "BASS",     2,  1,  12,  0, 'L', 600, 200, 20, 300,   0,  500,  900, 150, 1, -1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "RUBBER BASS",    "BASS",     0, -1,   0,  0, 'M', 300, 600, 55, 180,   0,  300,  600, 100, 1, -1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "DUB BASS",       "BASS",     3,  2,  12,  0, 'L', 450, 100, 10, 300,   0,  600,  900, 200, 1, -1,   0, 0, 0, 0,  0, Mfx::TapeEcho,        35 },
+            { "INDUS BASS",     "BASS",     0,  0, -12, 15, 'J', 500, 600, 40, 300,   0,  500, 1023, 150, 1, -1,   0, 0, 0, 0,  0, Mfx::HmsDistortion,   80 },
+            { "TECHNO BASS",    "BASS",     1, -1,   0,  0, 'M', 380, 650, 50, 220,   0,  350,  500, 100, 1, -1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "GROWL BASS",     "BASS",     0,  1,   0,  6, 'M', 400, 750, 20, 300,   0,  500, 1023, 150, 1, -1, 600, 0,30, 0,  0, Mfx::Saturator,       70 },
+            { "ACID SQUARE",    "BASS",     1, -1,   0,  0, 'M', 330, 800, 50, 300,   0,  420,  800, 120, 1, -1,   0, 0, 0, 0,  0, Mfx::Overdrive,       60 },
+            { "SOFT BASS",      "BASS",     2, -1,   0,  0, 'L', 500,   0, 10, 400,  20,  600,  900, 150, 1, -1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "FAT BASS",       "BASS",     0, -1,   0,  0, 'J', 600, 200, 25, 300,   0,  500, 1023, 160, 1, -1,   0, 0, 0, 0,  3, -1,                    0 },
+            { "PULSE BASS",     "BASS",     1,  2, -12,  0, 'P', 450, 400, 35, 200,   0,  400,  700, 120, 1, -1,   0, 0, 0, 0,  0, -1,                    0 },
+
+            { "MONO LEAD",      "LEAD",     0, -1,   0,  0, 'M', 650, 300, 20, 400,   0,  500, 1023, 250, 1,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SOFT LEAD",      "LEAD",     2,  3,  12,  0, 'L', 700, 100,  0,   0,  80,  500, 1023, 350, 1,  0, 560, 5, 0, 0,  0, Mfx::Delay,            30 },
+            { "SCREAM LEAD",    "LEAD",     0,  1,   0, 10, 'J', 760, 500, 20, 400,   0,  500, 1023, 250, 1,  0, 600, 4, 0, 0,  0, Mfx::Distortion,      70 },
+            { "FIFTH LEAD",     "LEAD",     0,  0,   7,  0, 'J', 700, 250, 20, 400,   0,  500, 1023, 280, 1,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "OCTAVE LEAD",    "LEAD",     1,  0,  12,  0, 'L', 720, 200, 15, 400,   0,  500, 1023, 280, 1,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "VIBRATO LEAD",   "LEAD",     1, -1,   0,  0, 'L', 750, 150,  0,   0,   0,  500, 1023, 300, 1,  0, 580,10, 0, 0,  0, -1,                    0 },
+            { "BRIGHT SAW",     "LEAD",     0,  0,   0,  7, '-',1023,   0,  0,   0,   0,  500, 1023, 280, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SINE LEAD",      "LEAD",     3, -1,   0,  0, '-',1023,   0,  0,   0,  40,  500, 1023, 300, 1,  1, 560, 6, 0, 0,  0, Mfx::TapeEcho,        30 },
+            { "TRI LEAD",       "LEAD",     2, -1,   0,  0, 'L', 800,   0,  0,   0,   0,  500, 1023, 280, 1,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "HOOVER",         "LEAD",    10,  0, -12,  0, 'L', 760, 200, 30, 500, 120,  500, 1023, 300, 1,  0, 300,12, 0, 0,  0, Mfx::Saturator,       50 },
+            { "BUZZ LEAD",      "LEAD",     4,  4,   0, 12, 'M', 620, 400, 30, 400,   0,  500, 1023, 250, 1,  0,   0, 0, 0, 0,  0, Mfx::Fuzz,            50 },
+            { "DETUNE LEAD",    "LEAD",     0,  0,   0, 14, 'J', 700, 200,  0,   0,   0,  500, 1023, 300, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "NASAL LEAD",     "LEAD",     0, -1,   0,  0, 'B', 620, 600,  0,   0,   0,  500, 1023, 280, 1,  0, 400, 0,10, 0,  0, -1,                    0 },
+            { "CRUSH LEAD",     "LEAD",     1, -1,   0,  0, 'L', 800, 200,  0,   0,   0,  500, 1023, 250, 1,  0,   0, 0, 0, 0,  0, Mfx::BitCrusher,      70 },
+            { "ECHO LEAD",      "LEAD",     5, -1,   0,  0, 'J', 680, 200, 15, 400,   0,  500, 1023, 300, 0,  0,   0, 0, 0, 0,  0, Mfx::Delay,            55 },
+            { "JUNO LEAD",      "LEAD",     5,  1,  12,  0, 'J', 650, 300, 20, 450,   0,  500, 1023, 300, 1,  0, 540, 5, 0, 0,  0, -1,                    0 },
+
+            { "SOFT PAD",       "PAD",      2,  3,  12,  0, 'L', 600,  60,  0,   0, 600,  600, 1000, 650, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "DARK PAD",       "PAD",      0,  0,   0,  9, 'M', 360, 300, 10, 700, 650,  600, 1000, 700, 0, -1, 140, 0,10, 0,  0, -1,                    0 },
+            { "GLASS PAD",      "PAD",      3,  2,  19,  0, '-',1023,   0,  0,   0, 500,  600, 1000, 650, 0,  0, 300, 0, 0, 6,  0, Mfx::Delay,            35 },
+            { "SWEEP PAD",      "PAD",      0,  0,   0,  8, 'J', 380, 500,  0,   0, 600,  600, 1000, 650, 0,  0, 120, 0,40, 0,  0, -1,                    0 },
+            { "AIR PAD",        "PAD",     11,  3,   0,  0, 'B', 700, 300,  0,   0, 700,  600, 1000, 700, 0,  0, 200, 0,15, 0,  0, -1,                    0 },
+            { "STRING PAD",     "PAD",      0,  0,   0,  8, 'L', 620, 100,  0,   0, 500,  600, 1000, 600, 0,  0, 500, 3, 0, 0,  0, -1,                    0 },
+            { "CHOIR PAD",      "PAD",      0,  2,  12,  0, 'B', 560, 400,  0,   0, 600,  600, 1000, 650, 0,  0, 480, 3, 0, 0,  0, -1,                    0 },
+            { "LO-FI PAD",      "PAD",      5, -1,   0,  0, 'J', 560, 150,  0,   0, 550,  600, 1000, 600, 0,  0, 260, 2, 0, 0,  0, Mfx::BitCrusher,      40 },
+            { "WIDE PAD",       "PAD",      0, -1,   0,  0, 'J', 600, 120,  0,   0, 600,  600, 1000, 650, 0,  0,   0, 0, 0, 0,  4, -1,                    0 },
+            { "HALO PAD",       "PAD",     10, -1,   0,  0, 'L', 700, 100,  0,   0, 650,  600, 1000, 750, 0,  0,   0, 0, 0, 0,  0, Mfx::TapeEcho,        45 },
+            { "TREMOLO PAD",    "PAD",      1,  0,   0,  7, 'L', 620, 100,  0,   0, 400,  600, 1000, 600, 0,  0, 560, 0, 0,25,  0, -1,                    0 },
+            { "SLOW PAD",       "PAD",      0,  2,  -12, 0, 'J', 560, 200,  0,   0, 700,  600, 1000, 800, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "EVOLVE PAD",     "PAD",      4,  1,   7,  0, 'M', 420, 450, 20, 900, 700,  800, 1000, 750, 0,  0,  90, 0,25, 0,  0, Mfx::Delay,            30 },
+            { "COLD PAD",       "PAD",      2,  2,  12,  9, 'H', 300, 200,  0,   0, 600,  600, 1000, 650, 0,  0, 200, 0, 0, 0,  0, -1,                    0 },
+            { "SPACE PAD",      "PAD",     10,  3, -12,  0, 'L', 640, 150,  0,   0, 700,  600, 1000, 750, 0,  0, 150, 0,12, 0,  0, Mfx::Delay,            50 },
+            { "DUST PAD",       "PAD",     11,  0,   0,  0, 'L', 520, 250,  0,   0, 650,  600, 1000, 700, 0,  0, 200, 0, 0, 0,  0, Mfx::LofiCompress,      0 },
+
+            { "E-PIANO",        "KEYS",     3,  3,  12,  4, '-',1023,   0,  0,   0,   0,  650,    0, 450, 0,  0, 560, 0, 0, 8,  0, -1,                    0 },
+            { "CLAV",           "KEYS",     1, -1,   0,  0, 'H', 400, 300,  0,   0,   0,  380,    0, 120, 0,  0,   0, 0, 0, 0,  0, Mfx::Overdrive,       30 },
+            { "HARPSI",         "KEYS",     0,  1,  12,  0, 'H', 350, 100,  0,   0,   0,  500,    0, 250, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "VIBES",          "KEYS",     3,  3,  24,  0, '-',1023,   0,  0,   0,   0,  700,    0, 600, 0,  0, 520, 0, 0,15,  0, -1,                    0 },
+            { "TOY PIANO",      "KEYS",     2,  3,  24,  3, '-',1023,   0,  0,   0,   0,  420,    0, 300, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SOFT KEYS",      "KEYS",     2,  0,  12,  0, 'L', 480, 100, 20, 400,   0,  600,  300, 400, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "STAB",           "KEYS",     0,  0,   0,  7, 'J', 500, 300, 40, 250,   0,  300,    0, 200, 0,  0,   0, 0, 0, 0,  0, Mfx::Delay,            30 },
+            { "HOUSE ORGAN",    "KEYS",     1,  1,  12,  0, 'L', 700, 100,  0,   0,   0,  300, 1023, 120, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "PERC ORGAN",     "KEYS",     8,  3,  19,  0, '-',1023,   0,  0,   0,   0,  400,  700, 120, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "DIGI KEYS",      "KEYS",     7,  6,  12,  0, 'L', 760, 100, 15, 300,   0,  500,  400, 300, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "MUTED KEYS",     "KEYS",     1,  2,  12,  0, 'L', 380, 100, 25, 200,   0,  250,    0, 150, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "CHORD STAB",     "KEYS",    10, -1,   0,  0, 'L', 560, 200, 35, 280,   0,  320,    0, 220, 0,  0,   0, 0, 0, 0,  0, Mfx::TapeEcho,        35 },
+
+            { "SAW PLUCK",      "PLUCK",    0, -1,   0,  0, 'L', 380, 250, 50, 220,   0,  380,    0, 260, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SQUARE PLUCK",   "PLUCK",    1, -1,   0,  0, 'P', 360, 300, 45, 200,   0,  360,    0, 240, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SINE PLUCK",     "PLUCK",    3,  3,  12,  0, '-',1023,   0,  0,   0,   0,  320,    0, 260, 0,  0,   0, 0, 0, 0,  0, Mfx::Delay,            35 },
+            { "KALIMBA",        "PLUCK",    3,  2,  28,  0, '-',1023,   0,  0,   0,   0,  420,    0, 360, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "HARP PLUCK",     "PLUCK",    2,  0,  12,  0, 'L', 520, 100, 30, 400,   0,  600,    0, 500, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "PIZZ",           "PLUCK",    0,  0,   0,  6, 'L', 420, 100, 30, 160,   0,  260,    0, 180, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "DIGI PLUCK",     "PLUCK",    7, -1,   0,  0, 'M', 400, 500, 50, 180,   0,  300,    0, 200, 0,  0,   0, 0, 0, 0,  0, Mfx::BitCrusher,      30 },
+            { "RESO PLUCK",     "PLUCK",    0, -1,   0,  0, 'M', 320, 850, 55, 240,   0,  360,    0, 240, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "DUB PLUCK",      "PLUCK",    1,  2,  12,  0, 'L', 420, 200, 40, 220,   0,  300,    0, 220, 0,  0,   0, 0, 0, 0,  0, Mfx::TapeEcho,        50 },
+            { "WOOD PLUCK",     "PLUCK",    2,  3,  19,  0, 'L', 720, 300, 20, 250,   0,  320,    0, 220, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+
+            { "STRINGS",        "STRINGS",  0,  0,   0,  9, 'L', 640,  80,  0,   0, 420,  600, 1000, 550, 0,  0, 520, 3, 0, 0,  0, -1,                    0 },
+            { "SLOW STRINGS",   "STRINGS",  0,  0,  12,  6, 'L', 560,  80,  0,   0, 750,  600, 1000, 700, 0,  0, 500, 3, 0, 0,  0, -1,                    0 },
+            { "BRASS",          "STRINGS",  0,  0,   0,  7, 'J', 420, 200, 35, 450, 120,  600,  900, 300, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SOFT BRASS",     "STRINGS",  0,  1,   0,  0, 'L', 450, 100, 25, 500, 200,  600,  900, 350, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SYNTH BRASS",    "STRINGS",  5,  0,   0,  8, 'J', 400, 300, 45, 400,  60,  600,  850, 300, 0,  0,   0, 0, 0, 0,  2, -1,                    0 },
+            { "ORCH HIT",       "STRINGS", 10,  0, -12,  0, 'L', 700, 100, 30, 200,   0,  300,    0, 250, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+
+            { "SINE BELL",      "BELL",     3,  3,  24,  7, '-',1023,   0,  0,   0,   0,  750,    0, 700, 0,  0,   0, 0, 0, 0,  0, Mfx::Delay,            30 },
+            { "CRYSTAL",        "BELL",     3,  2,  31,  0, '-',1023,   0,  0,   0,   0,  700,    0, 650, 0,  1,   0, 0, 0, 0,  0, Mfx::TapeEcho,        40 },
+            { "GAMELAN",        "BELL",     2,  3,  15,  0, 'B', 700, 200,  0,   0,   0,  600,    0, 550, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "CHIME",          "BELL",     3,  3,  19, 10, '-',1023,   0,  0,   0,   0,  800,    0, 800, 0,  1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "GLOCK",          "BELL",     2,  3,  24,  0, '-',1023,   0,  0,   0,   0,  500,    0, 400, 0,  1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "METAL BELL",     "BELL",     1,  1,  18, 20, 'B', 640, 400,  0,   0,   0,  650,    0, 600, 0,  0,   0, 0, 0, 0,  0, Mfx::RingMod,         40 },
+
+            { "SEQ SAW",        "SEQ",      0, -1,   0,  0, 'J', 420, 400, 45, 180,   0,  220,    0, 150, 0,  0,   0, 0, 0, 0,  0, Mfx::Delay,            30 },
+            { "SEQ SQUARE",     "SEQ",      1, -1,   0,  0, 'P', 400, 400, 45, 160,   0,  200,    0, 140, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SEQ ACID",       "SEQ",      0, -1,   0,  0, 'M', 300, 850, 55, 200,   0,  300,  400, 100, 1, -1,   0, 0, 0, 0,  0, Mfx::Overdrive,       50 },
+            { "SEQ BLIP",       "SEQ",      3, -1,   0,  0, '-',1023,   0,  0,   0,   0,  120,    0, 100, 0,  1,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SEQ PERC",       "SEQ",     11,  3,   0,  0, 'B', 600, 500, 40, 100,   0,  150,    0, 100, 0,  0,   0, 0, 0, 0,  0, -1,                    0 },
+            { "SEQ CRUSH",      "SEQ",      1,  0,  12,  0, 'L', 600, 300, 30, 180,   0,  220,    0, 150, 0,  0,   0, 0, 0, 0,  0, Mfx::BitCrusher,      60 },
+            { "SEQ DELAY",      "SEQ",      0, -1,   0,  0, 'L', 640, 300, 40, 300,   0,  380,    0, 260, 0,  0,   0, 0, 0, 0,  0, Mfx::Delay,            60 },
+            { "SEQ GATE",       "SEQ",     10, -1,   0,  0, 'L', 620, 200,  0,   0,   0,  500, 1023, 200, 0,  0, 760, 0, 0,60,  0, -1,                    0 },
+
+            { "NOISE SWEEP",    "FX",      11, -1,   0,  0, 'B', 300, 700,  0,   0, 300,  600, 1023, 500, 0,  0,  90, 0,60, 0,  0, -1,                    0 },
+            { "WIND",           "FX",      11, -1,   0,  0, 'L', 500, 500,  0,   0, 600,  600, 1023, 700, 0,  0, 120, 0,35,10,  0, -1,                    0 },
+            { "DRONE NOISE",    "FX",      11,  0, -24,  0, 'M', 400, 600,  0,   0, 500,  600, 1023, 700, 0,  0, 100, 0,20, 0,  0, Mfx::TapeEcho,        40 },
+            { "SIREN",          "FX",       1, -1,   0,  0, 'L', 800, 100,  0,   0,   0,  500, 1023, 300, 1,  0, 380,63, 0, 0,  0, -1,                    0 },
+            { "SCI-FI",         "FX",       3,  1,  13,  0, 'B', 650, 600,  0,   0,   0,  500, 1023, 400, 0,  0, 700,30,30, 0,  0, Mfx::Delay,            45 },
+            { "BLEEPS",         "FX",       1,  3,  31,  0, '-',1023,   0,  0,   0,   0,  100,    0,  80, 0,  1, 820,40, 0, 0,  0, Mfx::BitCrusher,      50 },
+            { "STATIC",         "FX",      11, -1,   0,  0, 'H', 600, 200,  0,   0,   0,  500, 1023, 200, 0,  0,   0, 0, 0, 0,  0, Mfx::BitCrusher,      90 },
+            { "DARK HIT",       "FX",       0, 11, -12,  0, 'M', 500, 400, 40, 400,   0,  700,    0, 600, 0, -1,   0, 0, 0, 0,  0, Mfx::HmsDistortion,   60 },
+        };
+
+        void buildRecipe (Ed& e, const Recipe& r)
+        {
+            e.c (ToneP::Octave, r.oct);
+            if (r.mono) e.c (ToneP::MonoPoly, 0);
+            if (r.uni > 0) e.c (ToneP::UnisonSw, 1).c (ToneP::UnisonSize, r.uni).c (ToneP::UnisonDetune, 12);
+
+            auto osc = [&] (int p, int w)
+            {
+                if (w == 10)      e.on (p).p (p, OscType, OscSuperSaw).p (p, SsawDetune, 70);
+                else if (w == 11) e.on (p).p (p, OscType, OscNoise);
+                else              e.va (p, w);
+                switch (r.f)
+                {
+                    case 'L': e.flt (p, FLpf, r.cut, r.res); break;
+                    case 'B': e.flt (p, FBpf, r.cut, r.res); break;
+                    case 'H': e.flt (p, FHpf, r.cut, r.res); break;
+                    case 'J': e.vcf (p, VcfJP, r.cut, r.res); break;
+                    case 'M': e.vcf (p, VcfM, r.cut, r.res); break;
+                    case 'P': e.vcf (p, VcfP, r.cut, r.res); break;
+                    default:  e.flt (p, FOff, 1023, 0); break;
+                }
+                if (r.fenv != 0) e.fenv (p, r.fenv, 0, r.fdec, 0, juce::jmax (100, r.r));
+                e.amp (p, r.a, r.d, r.s, r.r);
+                if (r.lfoRate > 0) e.lfo1 (p, LTri, r.lfoRate, r.lfoPitch, r.lfoFilter, r.lfoAmp);
+            };
+
+            osc (0, r.w1);
+            if (r.w2 >= 0)
+            {
+                osc (1, r.w2);
+                e.p (1, Coarse, r.c2).p (1, Fine, r.f2).p (1, AmpLevel, 80);
+            }
+
+            if (r.mfx >= 0)
+            {
+                if (r.mfx == Mfx::Delay)         e.mfx (r.mfx, { { 3, 35 }, { 5, r.m0 } });
+                else if (r.mfx == Mfx::TapeEcho) e.mfx (r.mfx, { { 5, r.m0 } });
+                else if (r.mfx == Mfx::LofiCompress) e.mfx (r.mfx);
+                else                             e.mfx (r.mfx, { { 0, r.m0 } });
+            }
+        }
+
+        // banque complete, rangee par categorie (SHIFT + VALUE saute d'une categorie a l'autre)
+        struct Entry { const char* name; const char* cat; const Preset* preset; const Recipe* recipe; };
+
+        const std::vector<Entry>& bank()
+        {
+            static const std::vector<Entry> b = []
+            {
+                std::vector<Entry> v;
+                const char* order[] = { "BASS", "LEAD", "PAD", "KEYS", "PLUCK", "STRINGS", "BELL", "SEQ", "FX", "INIT" };
+                for (const char* cat : order)
+                {
+                    const juce::String c (cat);
+                    for (const auto& p : presets) if (c == p.category) v.push_back ({ p.name, p.category, &p, nullptr });
+                    for (const auto& r : recipes) if (c == r.cat)      v.push_back ({ r.name, r.cat, nullptr, &r });
+                }
+                return v;
+            }();
+            return b;
+        }
     }
 
-    int numTonePresets() { return kNumPresets; }
+    int numTonePresets() { return (int) bank().size(); }
 
-    const char* tonePresetName (int i)     { return juce::isPositiveAndBelow (i, kNumPresets) ? presets[i].name : ""; }
-    const char* tonePresetCategory (int i) { return juce::isPositiveAndBelow (i, kNumPresets) ? presets[i].category : ""; }
+    const char* tonePresetName (int i)     { return juce::isPositiveAndBelow (i, numTonePresets()) ? bank()[(size_t) i].name : ""; }
+    const char* tonePresetCategory (int i) { return juce::isPositiveAndBelow (i, numTonePresets()) ? bank()[(size_t) i].cat : ""; }
 
     void applyTonePreset (ToneData& tone, int i)
     {
         tone.reset();
-        if (! juce::isPositiveAndBelow (i, kNumPresets))
+        if (! juce::isPositiveAndBelow (i, numTonePresets()))
             return;
+        const auto& en = bank()[(size_t) i];
         Ed e { tone };
-        presets[i].build (e);
-        tone.name = presets[i].name;
+        if (en.preset != nullptr) en.preset->build (e);
+        else                      buildRecipe (e, *en.recipe);
+        tone.name = en.name;
     }
 
     // ================================================================== KITS
@@ -353,8 +542,8 @@ namespace mcr7
 
     int findTonePreset (const juce::String& name)
     {
-        for (int i = 0; i < kNumPresets; ++i)
-            if (name == presets[i].name)
+        for (int i = 0; i < numTonePresets(); ++i)
+            if (name == bank()[(size_t) i].name)
                 return i;
         return -1;
     }

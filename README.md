@@ -42,6 +42,9 @@ La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran d
 | Régler le son | **SOUND / FILTER / MOD / FX** choisissent ce que font les boutons **C1-C4**. |
 | Éditer en profondeur | **SHIFT + SOUND**. Chaque page montre 4 réglages, tournés avec **C1-C4**. **< >** change de page, **SHIFT + < >** change de section. Dans l'écran de détail, clique sur une section ou un réglage. |
 | Éditer un pas | **SHIFT + pad** en mode SEQ → C1-C4 = NOTE / VEL / STA / LEN (ou VEL / STA / MTE / SUB). |
+| SCATTER | **SCATTER** → pads 1-10 = type, **VALUE** = profondeur, pad 16 = OFF. Re-appui sur SCATTER = retour aux pads. |
+| Accords / arpège | **SHIFT + NOTE** → sections CHORD et ARP (piste de synthé choisie). |
+| Jouer une partie du clip | **SHIFT + SEQ** (F/L) → First Step et Last Step. |
 | Effet global | **MULTI FX** l'allume, **FX PRM** / **FX DEPTH** le pilotent, **SHIFT + MULTI FX** le choisit. |
 | Enregistrer des mouvements | **●** puis **▶**, et tourne C1-C4 (MOTION). **SHIFT + MOD** pour le DESIGNER. |
 | Charger un sample | Glisse un WAV sur un pad (batterie) ou sur la machine (piste de synthé : oscillateur PCM). |
@@ -51,7 +54,7 @@ La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran d
 
 ---
 
-## Ce que contient la machine (v0.4)
+## Ce que contient la machine (v0.5)
 
 **Piste TONE : le synthé, organisé comme ZEN-Core**
 - Jusqu'à **4 partials** par son. Chacun a son oscillateur (VA 9 formes, SuperSAW, NOISE ou **PCM** avec ton propre sample), son pitch, son filtre, son ampli, 2 LFO, 2 Step LFO et un EQ.
@@ -61,7 +64,8 @@ La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran d
 - Unison 2 à 8 voix, zones de clavier et de vélocité par partial, Analog Feel.
 - **MATRIX** : vélocité, molette, aftertouch, CC74, note ou pitch bend vers 12 destinations.
 - Les boutons C1-C4 agissent sur tout le son à la fois (décalages de cutoff, résonance, enveloppes, LFO).
-- **Banque ANKS** de 30 sons originaux (basses, leads, nappes, claviers, effets) + sauvegarde de tes sons (`.mcr7tone`).
+- **Banque ANKS** de 128 sons originaux en 9 catégories (BASS, LEAD, PAD, KEYS, PLUCK, STRINGS, BELL, SEQ, FX) + sauvegarde de tes sons (`.mcr7tone`).
+- **CHORD** (14 accords, renversements) et **ARPEGGIO** (UP, DOWN, UP&DOWN, RANDOM, AS PLAYED, 1 à 4 octaves) par piste : SHIFT + NOTE (SETTING).
 
 **Piste DRUM : les instruments**
 - 16 instruments, chacun avec **3 couches** de samples (WAVE 1-3) : fondu selon la vélocité, accord, niveau, pan, début/fin, reverse, gain.
@@ -75,6 +79,10 @@ La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran d
 - Delays : DELAY, TAPE ECHO, REVERSE DELAY
 - Répétitions : DJFX LOOPER, BPM LOOPER (beat repeat), SLICER, RING MODULATOR
 - Un effet par son (TONE EDIT → MFX), un par kit (KIT EDIT → MFX) et un global sur le bouton **MULTI FX**, piloté par **FX PRM** et **FX DEPTH**.
+
+**SCATTER** : 10 effets de lecture calés sur le tempo (STUTTER, REPEAT, REVERSE, GATE, TAPE STOP, HALF SPEED, ROLL, BREAK, GLITCH, CHAOS). Appuie sur **SCATTER**, puis sur un pad 1 à 10 ; **VALUE** règle la profondeur (1 à 10), le pad 16 coupe. SHIFT + SCATTER choisit les pistes concernées.
+
+**FIRST/LAST STEP** (SHIFT + SEQ) : ne joue qu'une partie du clip, par exemple les pas 5 à 8.
 
 **MOTION** : les mouvements des boutons C1-C4 s'enregistrent pas à pas (REC + PLAY, puis tourne un bouton). Le **MOTION DESIGNER** (SHIFT + MOD) dessine une courbe (SIN, TRI, SAW, SQR, RND, COS) sur un bouton.
 

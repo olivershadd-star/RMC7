@@ -277,12 +277,25 @@ namespace mcr7
         { "gain",    "Gain",         "WAVE",  -12,   12,    0, Fmt::Signed },
     };
 
+    const char* const arpStyles[]  = { "UP", "DOWN", "UP&DOWN", "RANDOM", "AS PLAYED" };
+    const char* const chordNames[] = { "MAJ", "MIN", "7", "m7", "MAJ7", "SUS2", "SUS4", "5TH", "OCT",
+                                       "DIM", "AUG", "m9", "ADD9", "6" };
+
     const ParamDef trackDefs[TrackP::Count] =
     {
         { "level",   "Level",       "MIX",     0,  127,  100, Fmt::Number },
         { "pan",     "Pan",         "MIX",   -64,   63,    0, Fmt::Pan },
         { "rev",     "Reverb Send", "MIX",     0,  127,    0, Fmt::Number },
         { "dly",     "Delay Send",  "MIX",     0,  127,    0, Fmt::Number },
+        { "scatter", "Scatter Sw",  "SCATTER", 0,    1,    1, Fmt::Choice, offOn },
+        { "arpSw",   "Arpeggio",    "ARP",     0,    1,    0, Fmt::Choice, offOn },
+        { "arpStyle","Style",       "ARP",     0,    4,    0, Fmt::Choice, arpStyles },
+        { "arpRate", "Rate",        "ARP",     0, kNumNoteValues - 1, 2, Fmt::Choice, noteValueNames },
+        { "arpOct",  "Oct Range",   "ARP",     1,    4,    1, Fmt::Number },
+        { "arpGate", "Gate",        "ARP",    10,  100,   60, Fmt::Percent },
+        { "chordSw", "Chord",       "CHORD",   0,    1,    0, Fmt::Choice, offOn },
+        { "chordTyp","Type",        "CHORD",   0, kNumChordTypes - 1, 0, Fmt::Choice, chordNames },
+        { "chordInv","Inversion",   "CHORD",   0,    3,    0, Fmt::Number },
     };
 
     const ParamDef clipDefs[ClipP::Count] =
@@ -293,6 +306,7 @@ namespace mcr7
         { "shuffle",   "Shuffle",     "CLIP", -50,  50,  0, Fmt::Signed },
         { "transpose", "Transpose",   "CLIP", -12,  12,  0, Fmt::Signed },
         { "motion",    "Motion",      "CLIP",   0,   1,  1, Fmt::Choice, offOn },
+        { "firstStep", "First Step",  "CLIP",   1, 128,  1, Fmt::Number },
     };
 
     const ParamDef globalDefs[GlobalP::Count] =
@@ -311,7 +325,23 @@ namespace mcr7
         { "padVelo",    "Pad Velo",     "NOTE",     1,  127, 100, Fmt::Number },
         { "noteOct",    "Octave",       "NOTE",    -5,    5,   0, Fmt::Signed },
         { "noteTrans",  "Transpose",    "NOTE",    -6,    6,   0, Fmt::Signed },
+        { "sctType",    "Type",         "SCATTER",  0, kNumScatterTypes - 1, 0, Fmt::Choice, scatterTypeNames },
+        { "sctDepth",   "Depth",        "SCATTER",  1,   10,   5, Fmt::Number },
     };
+
+    const char* const scatterTypeNames[] = { "STUTTER", "REPEAT", "REVERSE", "GATE", "TAPE STOP",
+                                             "HALF SPEED", "ROLL", "BREAK", "GLITCH", "CHAOS" };
+
+    int chordIntervals (int type, int* out)
+    {
+        static const int tbl[kNumChordTypes][5] = {
+            { 3, 0, 4, 7, 0 },  { 3, 0, 3, 7, 0 },  { 4, 0, 4, 7, 10 }, { 4, 0, 3, 7, 10 }, { 4, 0, 4, 7, 11 },
+            { 3, 0, 2, 7, 0 },  { 3, 0, 5, 7, 0 },  { 3, 0, 7, 12, 0 }, { 2, 0, 12, 0, 0 }, { 3, 0, 3, 6, 0 },
+            { 3, 0, 4, 8, 0 },  { 4, 0, 3, 7, 14 }, { 4, 0, 4, 7, 14 }, { 4, 0, 4, 7, 9 } };
+        const auto& r = tbl[juce::jlimit (0, kNumChordTypes - 1, type)];
+        for (int i = 0; i < r[0]; ++i) out[i] = r[i + 1];
+        return r[0];
+    }
 
     juce::String formatParam (const ParamDef& d, int v)
     {

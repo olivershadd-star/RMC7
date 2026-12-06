@@ -12,6 +12,7 @@ namespace mcr7
             meter[(size_t) t].store (0.0f);
         }
         events.reserve (4096);
+        for (auto& tm : chordMap) for (auto& c : tm) c.fill (-1);
     }
 
     void MachineEngine::prepare (double sampleRate, int maxBlock)
@@ -33,6 +34,9 @@ namespace mcr7
         for (auto& m : trackMfx) m.prepare (sr);
         masterMfx.prepare (sr);
         scratchL.assign ((size_t) maxBlockSize, 0.0f);
+        sctL.assign ((size_t) maxBlockSize, 0.0f);
+        sctR.assign ((size_t) maxBlockSize, 0.0f);
+        scatter.prepare (sr);
         scratchR.assign ((size_t) maxBlockSize, 0.0f);
         for (auto& pe : pending) pe.used = false;
     }
@@ -49,6 +53,7 @@ namespace mcr7
     // ------------------------------------------------------------------ transport
     void MachineEngine::startPlayback (double ppq)
     {
+        for (int t = 0; t < kNumTracks; ++t) arpRelease (t, ppq, 0);
         running = true;
         applyQueued();
         for (auto& pe : pending) pe.used = false;
@@ -59,6 +64,7 @@ namespace mcr7
 
     void MachineEngine::stopPlayback()
     {
+        for (int t = 0; t < kNumTracks; ++t) arpRelease (t, 0.0, 0);
         running = false;
         for (auto& tn : tones) tn.allNotesOff();
         for (auto& pe : pending) pe.used = false;
@@ -167,25 +173,190 @@ namespace mcr7
     void MachineEngine::liveNoteOn (int t, int note, int vel, double ppq, int sample)
     {
         const bool drum = project.tracks[(size_t) t].type.load() == Choices::TrackDrum;
-        if (drum) { if (! juce::isPositiveAndBelow (note, kDrumInsts)) return; selectedInst[(size_t) t].store (note); }
-        else      { note = juce::jlimit (0, 127, note); lastNote[(size_t) t].store (note); }
+        if (drum)
+        {
+            if (! juce::isPositiveAndBelow (note, kDrumInsts)) return;
+            selectedInst[(size_t) t].store (note);
+            events.push_back ({ sample, 1, (int8_t) t, (int16_t) note, (int16_t) vel, true });
+            if (recArmed.load() && running) recordNoteOn (t, note, vel, ppq);
+            return;
+        }
 
-        events.push_back ({ sample, 1, (int8_t) t, (int16_t) note, (int16_t) vel, drum });
+        note = juce::jlimit (0, 127, note);
+        lastNote[(size_t) t].store (note);
 
-        if (recArmed.load() && running)
-            recordNoteOn (t, note, vel, ppq);
+        // CHORD : une touche joue plusieurs notes
+        int notes[4];
+        const int nn = chordFor (t, note, notes);
+        auto& map = chordMap[(size_t) t][(size_t) note];
+        map.fill (-1);
+        for (int i = 0; i < nn; ++i) map[(size_t) i] = (int8_t) notes[i];
+
+        const auto& mx = project.tracks[(size_t) t].mix;
+        if (mx.get (TrackP::ArpSw) == 1)
+        {
+            // ARPEGGIO : les notes tenues sont jouees une par une par l'arpegiateur
+            auto& a = arp[(size_t) t];
+            if (a.nHeld == 0)
+            {
+                a.pos = 0;
+                a.lastTick = -1;
+                if (! running) a.freePpq = 0.0;   // a l'arret : demarre tout de suite
+            }
+            a.vel = vel;
+            for (int i = 0; i < nn; ++i)
+            {
+                bool found = false;
+                for (int h = 0; h < a.nHeld; ++h) if (a.held[(size_t) h] == notes[i]) found = true;
+                if (! found && a.nHeld < (int) a.held.size()) a.held[(size_t) a.nHeld++] = (int8_t) notes[i];
+            }
+            return;
+        }
+
+        for (int i = 0; i < nn; ++i)
+            soundNoteOn (t, notes[i], vel, ppq, sample);
     }
 
     void MachineEngine::liveNoteOff (int t, int note, double ppq, int sample)
     {
         const bool drum = project.tracks[(size_t) t].type.load() == Choices::TrackDrum;
-        if (! drum)
-            events.push_back ({ sample, 0, (int8_t) t, (int16_t) juce::jlimit (0, 127, note), 0, false });
-        else if (juce::isPositiveAndBelow (note, kDrumInsts))
-            events.push_back ({ sample, 0, (int8_t) t, (int16_t) note, 0, true });
+        if (drum)
+        {
+            if (juce::isPositiveAndBelow (note, kDrumInsts))
+                events.push_back ({ sample, 0, (int8_t) t, (int16_t) note, 0, true });
+            if (running) recordNoteOff (t, note, ppq);
+            return;
+        }
 
+        note = juce::jlimit (0, 127, note);
+        auto& map = chordMap[(size_t) t][(size_t) note];
+        int notes[4];
+        int nn = 0;
+        for (auto v : map) if (v >= 0) notes[nn++] = v;
+        if (nn == 0) notes[nn++] = note;
+        map.fill (-1);
+
+        auto& a = arp[(size_t) t];
+        if (a.nHeld > 0)
+        {
+            for (int i = 0; i < nn; ++i)
+                for (int h = 0; h < a.nHeld; ++h)
+                    if (a.held[(size_t) h] == notes[i])
+                    {
+                        for (int k = h; k < a.nHeld - 1; ++k) a.held[(size_t) k] = a.held[(size_t) (k + 1)];
+                        --a.nHeld;
+                        break;
+                    }
+            if (a.nHeld == 0) arpRelease (t, ppq, sample);
+            if (project.tracks[(size_t) t].mix.get (TrackP::ArpSw) == 1)
+                return;
+        }
+
+        for (int i = 0; i < nn; ++i)
+            soundNoteOff (t, notes[i], ppq, sample);
+    }
+
+    void MachineEngine::soundNoteOn (int t, int note, int vel, double ppq, int sample)
+    {
+        events.push_back ({ sample, 1, (int8_t) t, (int16_t) note, (int16_t) vel, false });
+        if (recArmed.load() && running)
+            recordNoteOn (t, note, vel, ppq);
+    }
+
+    void MachineEngine::soundNoteOff (int t, int note, double ppq, int sample)
+    {
+        events.push_back ({ sample, 0, (int8_t) t, (int16_t) note, 0, false });
         if (running)
             recordNoteOff (t, note, ppq);
+    }
+
+    int MachineEngine::chordFor (int t, int root, int* out) const
+    {
+        const auto& mx = project.tracks[(size_t) t].mix;
+        if (mx.get (TrackP::ChordSw) != 1) { out[0] = root; return 1; }
+
+        int iv[4];
+        const int n = chordIntervals (mx.get (TrackP::ChordType), iv);
+        const int inv = juce::jmin (n - 1, mx.get (TrackP::ChordInv));
+        for (int i = 0; i < n; ++i) out[i] = iv[i];
+        for (int i = 0; i < inv; ++i) out[i] += 12;   // renversement : les notes du bas montent d'une octave
+        std::sort (out, out + n);
+        for (int i = 0; i < n; ++i) out[i] = juce::jlimit (0, 127, root + out[i] - (inv > 0 ? 12 : 0));
+        return n;
+    }
+
+    void MachineEngine::arpRelease (int t, double ppq, int sample)
+    {
+        auto& a = arp[(size_t) t];
+        if (a.cur < 0) return;
+        soundNoteOff (t, a.cur, ppq, sample);
+        a.cur = -1;
+    }
+
+    void MachineEngine::arpRange (int t, double r0, double r1, double spq, int base)
+    {
+        auto& a = arp[(size_t) t];
+        const auto& mx = project.tracks[(size_t) t].mix;
+        auto toSample = [&] (double ppq) { return base + juce::jmax (0, (int) ((ppq - r0) * spq)); };
+
+        if (a.cur >= 0 && a.offPpq < r1)
+        {
+            const double at = juce::jmax (a.offPpq, r0);
+            soundNoteOff (t, a.cur, at, toSample (at));
+            a.cur = -1;
+        }
+        if (mx.get (TrackP::ArpSw) != 1 || a.nHeld == 0 || project.tracks[(size_t) t].type.load() == Choices::TrackDrum)
+            return;
+
+        const double rate = noteValueToQuarters (mx.get (TrackP::ArpRate));
+        const int oct = juce::jlimit (1, 4, mx.get (TrackP::ArpOct));
+        const int style = mx.get (TrackP::ArpStyle);
+        const double gate = mx.get (TrackP::ArpGate) / 100.0;
+
+        for (long long k = (long long) std::ceil (r0 / rate - 1.0e-9); (double) k * rate < r1; ++k)
+        {
+            if (k == a.lastTick) continue;
+            a.lastTick = k;
+            const double tick = (double) k * rate;
+
+            // liste des notes : tenues (triees ou dans l'ordre de jeu) sur N octaves
+            int list[64];
+            int cnt = 0;
+            int sorted[16];
+            for (int h = 0; h < a.nHeld; ++h) sorted[h] = a.held[(size_t) h];
+            if (style != Choices::ArpPlayed) std::sort (sorted, sorted + a.nHeld);
+            for (int o = 0; o < oct; ++o)
+                for (int h = 0; h < a.nHeld; ++h)
+                    list[cnt++] = juce::jlimit (0, 127, sorted[h] + 12 * o);
+
+            int idx = 0;
+            switch (style)
+            {
+                case Choices::ArpDown:   idx = cnt - 1 - a.pos % cnt; break;
+                case Choices::ArpUpDown:
+                {
+                    const int period = juce::jmax (1, 2 * cnt - 2);
+                    const int i = a.pos % period;
+                    idx = cnt < 2 ? 0 : (i < cnt ? i : period - i);
+                    break;
+                }
+                case Choices::ArpRandom: idx = rng.nextInt (cnt); break;
+                default:                 idx = a.pos % cnt; break;
+            }
+            ++a.pos;
+
+            if (a.cur >= 0) soundNoteOff (t, a.cur, tick, toSample (tick));
+            a.cur = list[idx];
+            a.offPpq = tick + rate * gate;
+            soundNoteOn (t, a.cur, a.vel, tick, toSample (tick));
+            lastNote[(size_t) t].store (a.cur);
+
+            if (a.offPpq < r1)
+            {
+                soundNoteOff (t, a.cur, a.offPpq, toSample (a.offPpq));
+                a.cur = -1;
+            }
+        }
     }
 
     void MachineEngine::recordNoteOn (int t, int note, int vel, double ppq)
@@ -207,7 +378,8 @@ namespace mcr7
             if (sta > 50) { ++k; sta -= 100; }
         }
         if (k < 0) k = 0;
-        const int idx = (int) (k % L);
+        juce::ignoreUnused (L);
+        const int idx = stepIndex (clip, k);
 
         // note a venir dans ce meme passage : ne pas la rejouer
         if ((double) k * dur > ppq - 1.0e-9)
@@ -274,27 +446,38 @@ namespace mcr7
     }
 
     // ------------------------------------------------------------------ sequenceur
-    int MachineEngine::mapStep (int, const Clip& clip, long long k)
+    int MachineEngine::stepIndex (const Clip& clip, long long k) const
     {
         const int L = juce::jmax (1, clip.settings.get (ClipP::StepLen));
+        const int F = juce::jlimit (1, L, clip.settings.get (ClipP::FirstStep));
+        return F - 1 + (int) (k % (L - F + 1));
+    }
+
+    int MachineEngine::mapStep (int, const Clip& clip, long long k)
+    {
+        // FIRST STEP .. STEP LENGTH (= LAST STEP) : la partie du clip qui est jouee
+        const int Lc = juce::jmax (1, clip.settings.get (ClipP::StepLen));
+        const int F = juce::jlimit (1, Lc, clip.settings.get (ClipP::FirstStep));
+        const int L = Lc - F + 1;
+        const int o = F - 1;
         switch (clip.settings.get (ClipP::Mode))
         {
-            case Choices::MRev:     return L - 1 - (int) (k % L);
+            case Choices::MRev:     return o + L - 1 - (int) (k % L);
             case Choices::MFwdRev:
             {
-                if (L < 2) return 0;
+                if (L < 2) return o;
                 const int period = 2 * L - 2;
                 const int i = (int) (k % period);
-                return i < L ? i : period - i;
+                return o + (i < L ? i : period - i);
             }
             case Choices::MInv:
             {
                 const int i = (int) (k % L);
-                return (i % 2 == 0) ? i / 2 : L - 1 - i / 2;
+                return o + ((i % 2 == 0) ? i / 2 : L - 1 - i / 2);
             }
-            case Choices::MRnd:     return rng.nextInt (L);
+            case Choices::MRnd:     return o + rng.nextInt (L);
             case Choices::MFwd:
-            default:                return (int) (k % L);
+            default:                return o + (int) (k % L);
         }
     }
 
@@ -560,6 +743,20 @@ namespace mcr7
 
         playing.store (running);
 
+        // ---- arpegiateurs (sur le tempo du morceau, ou sur leur propre horloge a l'arret)
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            auto& a = arp[(size_t) t];
+            if (running) arpRange (t, p0, p1, spq, 0);
+            else
+            {
+                arpRange (t, a.freePpq, a.freePpq + n / spq, spq, 0);
+                a.freePpq += n / spq;
+            }
+        }
+        const double clock0 = running ? p0 : freeClock;
+        if (! running) freeClock += n / spq;
+
         // ---- rendu avec decoupage aux evenements
         std::stable_sort (events.begin(), events.end(), [] (const Ev& a, const Ev& b)
         {
@@ -602,9 +799,15 @@ namespace mcr7
         // ---- mixage des pistes
         for (auto* v : { &revL, &revR, &dlyL, &dlyR, &mixL, &mixR })
             std::fill_n (v->begin(), n, 0.0f);
+        if ((int) sctL.size() < n) { sctL.resize ((size_t) n); sctR.resize ((size_t) n); }
+        std::fill_n (sctL.begin(), n, 0.0f);
+        std::fill_n (sctR.begin(), n, 0.0f);
 
         for (int t = 0; t < kNumTracks; ++t)
         {
+            // les pistes qui passent dans le SCATTER sont mixees a part
+            float* dL = project.tracks[(size_t) t].mix.get (TrackP::ScatterSw) == 1 ? sctL.data() : mixL.data();
+            float* dR = dL == sctL.data() ? sctR.data() : mixR.data();
             const auto& mx = project.tracks[(size_t) t].mix;
             const float lvl = (float) mx.get (TrackP::Level) / 100.0f;
             const float g = lvl * lvl;
@@ -620,7 +823,7 @@ namespace mcr7
             for (int i = 0; i < n; ++i)
             {
                 const float a = l[i] * gl, b = r[i] * gr;
-                mixL[(size_t) i] += a; mixR[(size_t) i] += b;
+                dL[i] += a; dR[i] += b;
                 revL[(size_t) i] += a * rs; revR[(size_t) i] += b * rs;
                 dlyL[(size_t) i] += a * ds; dlyR[(size_t) i] += b * ds;
                 peak = juce::jmax (peak, std::abs (a), std::abs (b));
@@ -628,6 +831,12 @@ namespace mcr7
             const float old = meter[(size_t) t].load();
             meter[(size_t) t].store (juce::jmax (peak, old * 0.85f));
         }
+
+        // ---- SCATTER (bouton SCATTER), puis retour dans le mix
+        scatter.process (sctL.data(), sctR.data(), n, clock0, spq,
+                         project.global.get (GlobalP::ScatterType), project.global.get (GlobalP::ScatterDepth),
+                         project.scatterOn.load());
+        for (int i = 0; i < n; ++i) { mixL[(size_t) i] += sctL[(size_t) i]; mixR[(size_t) i] += sctR[(size_t) i]; }
 
         fx.process (revL.data(), revR.data(), dlyL.data(), dlyR.data(), mixL.data(), mixR.data(), n);
 

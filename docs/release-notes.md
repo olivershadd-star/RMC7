@@ -1,10 +1,9 @@
-## MCR7 v0.4.0 — la façade du MC-101
+## MCR7 v0.5.0 — SCATTER, arpège, accords, 128 sons
 
-**Télécharge le fichier `MCR7-v0.4.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.5.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-- La façade reprend celle du MC-101, bouton pour bouton, avec les 16 pads sur 2 rangées de 8
-- Écran agrandi + écran de détail au-dessus de la machine
-- Menus à la Roland : 4 réglages par page, tournés avec C1-C4, < > pour changer de page
-- **VALUE choisit directement le son ou le kit** de la piste (SHIFT + VALUE : catégorie suivante)
-- Clavier du mode NOTE comme sur les pads (OCT-, OCT+, REST/TIE) et enregistrement pas à pas
-- 9 kits ANKS : 808 STYLE, 909 STYLE, ELECTRO, INDUS, LO-FI, PERCUSSION, GLITCH, MINIMAL…
+- **SCATTER** : 10 effets de lecture calés sur le tempo. Appuie sur SCATTER, puis sur un pad 1 à 10 ; VALUE règle la profondeur
+- **Arpégiateur** par piste (UP, DOWN, UP&DOWN, RANDOM, AS PLAYED, 1 à 4 octaves) : SHIFT + NOTE
+- **Accords** : 14 types et renversements, une touche joue tout l'accord (marche aussi avec l'arpège)
+- **FIRST/LAST STEP** : SHIFT + SEQ pour ne jouer qu'une partie du clip
+- **128 sons ANKS** en 9 catégories : BASS, LEAD, PAD, KEYS, PLUCK, STRINGS, BELL, SEQ, FX

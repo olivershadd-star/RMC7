@@ -28,7 +28,7 @@ namespace mcr7::ui
         bool keyPressed (const juce::KeyPress&) override;
 
     private:
-        enum class PadMode { Clip, Seq, Note };
+        enum class PadMode { Clip, Seq, Note, Scatter };
         enum class Bank { Sound, Filter, Mod, Fx };
 
         // Liaison d'un potentiometre C1-C4 a un parametre
@@ -101,6 +101,9 @@ namespace mcr7::ui
         void openProjectMenu();
         void openTempo();
         void openNoteSetting();
+        void openScatterEdit();
+        void openStepRange();
+        void scatterPad (int pad);
         void openRecSetting();
         void openCopyMenu();
         void openUtility();
@@ -165,6 +168,7 @@ namespace mcr7::ui
         std::array<KnobBinding, 4> knobBindings;
         bool shiftLatched = false;
         PadMode padMode = PadMode::Clip;
+        PadMode padModeBeforeScatter = PadMode::Note;
         Bank bank = Bank::Sound;
         int page = 0;
         int stepSel = -1;           // pas en cours d'edition (STEP EDIT)
