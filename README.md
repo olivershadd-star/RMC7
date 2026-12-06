@@ -85,7 +85,7 @@ cmake -S . -B build
 cmake --build build --config Release --target MCR7_VST3 MCR7_Standalone
 ```
 
-Une nouvelle version publiée = pousser une étiquette `vX.Y.Z` : GitHub compile et met le zip dans **Releases**.
+Une nouvelle version publiée = changer le numéro dans `CMakeLists.txt` et pousser sur `main` : GitHub compile et met le zip dans **Releases**.
 
 ## Licence
 

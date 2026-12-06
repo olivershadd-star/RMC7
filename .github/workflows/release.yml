@@ -1,11 +1,12 @@
 # Construit le MCR7 pour Windows et publie un zip numerote dans "Releases".
-# Se declenche quand on pousse une etiquette de version, par exemple : v0.1.0
+# Le numero de version vient de CMakeLists.txt (project(MCR7 VERSION x.y.z)).
+# Quand un nouveau numero arrive sur la branche main, la Release vX.Y.Z est creee
+# automatiquement. Un numero deja publie n'est pas republie.
 name: Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -17,15 +18,19 @@ jobs:
     steps:
       - name: Recuperer le code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Numero de version
         id: ver
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          v=$(grep -oP 'project\(MCR7 VERSION \K[0-9.]+' CMakeLists.txt)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if git rev-parse "v$v" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
           else
-            echo "version=$(grep -oP 'project\(MCR7 VERSION \K[0-9.]+' CMakeLists.txt)" >> "$GITHUB_OUTPUT"
+            echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Configurer
@@ -46,9 +51,12 @@ jobs:
           Compress-Archive -Path "$dir/*" -DestinationPath "$dir.zip"
 
       - name: Publier la Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.ver.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
           name: MCR7 v${{ steps.ver.outputs.version }}
           files: MCR7-v${{ steps.ver.outputs.version }}-Windows.zip
           body_path: docs/release-notes.md
+          make_latest: true
