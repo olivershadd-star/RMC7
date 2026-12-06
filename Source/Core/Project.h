@@ -205,6 +205,7 @@ namespace mcr7
         void clearDrumSample (int track, int inst, int layer = -1);
         bool loadPcmSample (int track, int partial, const juce::File& file, juce::String& error);
         void loadDefaultKit (int track);
+        void setSynthDrum (int track, int inst, int synthIndex);   // un son du generateur ANKS sur un pad
 
         // Fichiers de son et de kit (.mcr7tone / .mcr7kit)
         juce::ValueTree toneToValueTree (int track) const;

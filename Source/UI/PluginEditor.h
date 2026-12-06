@@ -67,7 +67,13 @@ namespace mcr7::ui
         void onValueTurn (int delta, bool fast);
         void onValueEnter();
         void exitPressed (bool shift);
-        int  padToNote (int pad) const;
+        int  padToNote (int pad) const;          // -1 = touche de fonction (OCT-, OCT+, REST/TIE)
+        void measurePressed (int dir, bool shift);
+        void stepRecord (int pad);               // enregistrement pas a pas (REC arme, a l'arret)
+        void browseSound (int delta, bool category);
+        void popup (const juce::String& title, const juce::String& value, int ms = 1100);
+        void repaintScreens();
+        void refreshChips();
 
         // potentiometres
         void bindKnobs();
@@ -120,24 +126,37 @@ namespace mcr7::ui
         LookAndFeel lnf;
 
         juce::Component content;   // facade a taille fixe, mise a l'echelle
-        static constexpr int kW = 1100, kH = 660;
+        static constexpr int kW = 1400;                 // largeur de la facade
+        static constexpr int kDetailH = 240;            // ecran de detail au-dessus
+        static constexpr int kPanelH = 780;             // facade facon MC-101
+        static constexpr int kH = kDetailH + kPanelH;
 
-        Display display;
+        Display mainScreen { Display::Mode::Main };
+        Display detailScreen { Display::Mode::Detail };
         ValueDial valueDial;
+        Knob volumeKnob;
         PanelButton btnExit { "EXIT", "TAP" }, btnShift { "SHIFT" };
         std::array<Knob, 4> cKnobs;
         PanelButton btnSound { "SOUND", "EDIT" }, btnFilter { "FILTER", "UTILITY" },
                     btnMod { "MOD", "MOTION" }, btnFx { "FX", "COPY" };
         Knob fxPrm, fxDepth;
-        PanelButton btnMfx { "MULTI FX", "FX EDIT" };
+        PanelButton btnMfx { "MULTI FX", "EDIT" };
         std::array<juce::Slider, kNumTracks> faders;
         std::array<std::unique_ptr<PanelButton>, kNumTracks> trackSel;
-        PanelButton btnMeasPrev { "<", "MEAS" }, btnMeasNext { ">" };
+        PanelButton btnMeasPrev { "<" }, btnMeasNext { ">" };
         PanelButton btnProject { "PROJECT", "CLEAR" }, btnTempo { "TEMPO", "WRITE" };
-        PanelButton btnRec { "REC", "SET" }, btnPlay { "PLAY" };
+        PanelButton btnRec { "REC", "SETTING" }, btnPlay { "PLAY" };
         PanelButton btnClip { "CLIP", "EDIT" }, btnSeq { "SEQ", "F/L" },
-                    btnNote { "NOTE", "SET" }, btnScatter { "SCATTER", "EDIT" };
+                    btnNote { "NOTE", "SETTING" }, btnScatter { "SCATTER", "EDIT" };
         std::array<std::unique_ptr<Pad>, kNumPads> pads;
+
+        // enregistrement pas a pas
+        int stepCursor = 0;
+        int lastStepRec = -1;
+        // parcours des sons avec VALUE
+        int browseIndex = -1;
+        juce::StringArray userTones, userKits;
+        void scanUserFiles();
 
         std::unique_ptr<Menu> menu;
         std::function<void()> menuReopen;

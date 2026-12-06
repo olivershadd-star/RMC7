@@ -12,4 +12,9 @@ namespace mcr7
     const char* tonePresetCategory (int index);
     void applyTonePreset (ToneData& tone, int index);
     int  findTonePreset (const juce::String& name);   // -1 si absent
+
+    // Kits ANKS (sons de synthese du generateur interne)
+    int  numKitPresets();
+    const char* kitPresetName (int index);
+    void applyKitPreset (Project& project, int track, int index);
 }

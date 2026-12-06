@@ -1,12 +1,10 @@
-## MCR7 v0.3.0 — les effets et MOTION
+## MCR7 v0.4.0 — la façade du MC-101
 
-**Télécharge le fichier `MCR7-v0.3.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.4.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-**20 effets qui sculptent le son**
-- Filtres (SUPER FILTER, STEP FILTER, ISOLATOR…), distorsions et saturations, BIT CRUSHER, LOFI COMPRESS
-- DELAY, TAPE ECHO, REVERSE DELAY, et la répétition : DJFX LOOPER, BPM LOOPER, SLICER, RING MODULATOR
-- Un effet par son, un par kit, et un global : **MULTI FX** l'allume, **FX PRM / FX DEPTH** le jouent
-
-**MOTION**
-- REC + PLAY, tourne C1-C4 : les mouvements sont enregistrés pas à pas
-- SHIFT + MOD : MOTION DESIGNER (courbes SIN, TRI, SAW, SQR, RND, COS) et effacement
+- La façade reprend celle du MC-101, bouton pour bouton, avec les 16 pads sur 2 rangées de 8
+- Écran agrandi + écran de détail au-dessus de la machine
+- Menus à la Roland : 4 réglages par page, tournés avec C1-C4, < > pour changer de page
+- **VALUE choisit directement le son ou le kit** de la piste (SHIFT + VALUE : catégorie suivante)
+- Clavier du mode NOTE comme sur les pads (OCT-, OCT+, REST/TIE) et enregistrement pas à pas
+- 9 kits ANKS : 808 STYLE, 909 STYLE, ELECTRO, INDUS, LO-FI, PERCUSSION, GLITCH, MINIMAL…

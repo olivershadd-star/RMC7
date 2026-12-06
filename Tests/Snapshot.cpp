@@ -51,6 +51,7 @@ static void snap (juce::AudioProcessorEditor& ed, const juce::String& name)
 {
     // laisse passer quelques rafraichissements
     for (int i = 0; i < 6; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+    ed.setSize (1400, 1020);
     auto img = ed.createComponentSnapshot (ed.getLocalBounds());
     juce::File f ("/tmp/snap_" + name + ".png");
     f.deleteFile();
@@ -89,11 +90,11 @@ int main()
     click (*ed, "EXIT");
 
     // piste 2 (TONE), SHIFT + SOUND : TONE EDIT
-    click (*ed, "TRACK 2");
+    click (*ed, "2");
     click (*ed, "SHIFT"); click (*ed, "SOUND");
     findDisplay (*ed)->onTabClicked (3);
     snap (*ed, "4_tone_edit");
-    findDisplay (*ed)->onTabClicked (17);
+    findDisplay (*ed)->onTabClicked (18);
     snap (*ed, "4b_library");
     click (*ed, "EXIT");
 

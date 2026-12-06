@@ -250,24 +250,17 @@ namespace mcr7
         return true;
     }
 
+    void Project::setSynthDrum (int t, int inst, int synthIndex)
+    {
+        auto& in = tracks[(size_t) t].insts[(size_t) inst];
+        in.reset();
+        auto s = makeSynthDrum (synthIndex, 48000.0);
+        in.layers[0].sample.store (s != nullptr ? storeSample (std::move (s)) : nullptr);
+    }
+
     void Project::loadDefaultKit (int t)
     {
-        auto& tr = tracks[(size_t) t];
-        for (int i = 0; i < kDrumInsts; ++i)
-        {
-            tr.insts[(size_t) i].reset();
-            auto s = makeSynthDrum (i, 48000.0);
-            tr.insts[(size_t) i].layers[0].sample.store (s != nullptr ? storeSample (std::move (s)) : nullptr);
-        }
-        tr.kitName = "ANKS KIT";
-
-        auto& insts = tr.insts;
-        insts[3].p.set (drumDefs, DrumP::MuteGrp, 1);   // CH et OH se coupent
-        insts[4].p.set (drumDefs, DrumP::MuteGrp, 1);
-        insts[3].p.set (drumDefs, DrumP::Pan, 12);
-        insts[4].p.set (drumDefs, DrumP::Pan, 12);
-        insts[12].p.set (drumDefs, DrumP::Pan, -14);    // crash
-        insts[13].p.set (drumDefs, DrumP::Pan, 20);     // shaker
+        applyKitPreset (*this, t, 0);
     }
 
     // ================================================================ Sauvegarde

@@ -27,47 +27,31 @@ Tu veux juste l'essayer sans Ableton ? Lance **`MCR7.exe`** (application autonom
 
 ## Prise en main en 2 minutes
 
+La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran de détail** affiche ce que le petit écran de la machine ne peut pas montrer (les 4 pistes, les listes complètes de réglages).
+
 | Tu veux… | Fais… |
 | --- | --- |
-| Lancer / arrêter | **PLAY** (ou barre d'espace). Dans Ableton, le transport d'Ableton pilote la machine. |
-| Choisir une piste | **TRACK 1-4**. Clic droit sur TRACK = arrêter / relancer la piste. |
-| Programmer un rythme | Piste 1 (DRUM) → **SEQ** → touche les pads (1 pad = 1 pas). **VALUE** choisit l'instrument. |
-| Jouer des notes | **NOTE** → les pads deviennent un clavier (piste TONE) ou les 16 instruments (piste DRUM). |
-| Enregistrer en jouant | **REC** puis **PLAY**, et joue sur les pads ou ton clavier MIDI. |
+| Lancer / arrêter | **▶** (ou barre d'espace). Dans Ableton, le transport d'Ableton pilote la machine. |
+| Choisir une piste | Les 4 boutons **TRACK SEL**. Clic droit = arrêter / relancer la piste. |
+| **Changer de son** | Tourne **VALUE** sur l'écran d'accueil : sons de synthé ou kits selon la piste. **SHIFT + VALUE** saute d'une catégorie à l'autre. |
+| Programmer un rythme | Piste batterie → **SEQ** → pads 1-16 = pas 1-16. **VALUE** choisit l'instrument. |
+| Jouer des notes | **NOTE** → clavier imprimé sur les pads (rangée du bas C D E F G A B C, dièses au-dessus, **OCT-** / **OCT+**). |
+| Enregistrer en jouant | **●** puis **▶**, et joue sur les pads ou ton clavier MIDI. |
+| Enregistrer pas à pas | **●** à l'arrêt, mode **NOTE** : chaque pad écrit une note et avance ; **REST/TIE** avance (SHIFT + REST/TIE lie la note). |
 | Changer de clip | **CLIP** → touche un pad. Le changement se fait à la mesure suivante. |
 | Régler le son | **SOUND / FILTER / MOD / FX** choisissent ce que font les boutons **C1-C4**. |
-| Changer de son | **SHIFT + SOUND** → onglet **LIBRARY** → choisis un son ANKS (clic sur VALUE pour valider). |
-| Effet global | **MULTI FX** allume/éteint l'effet global, **FX PRM** / **FX DEPTH** le pilotent. **SHIFT + MULTI FX** choisit l'effet. |
-| Effet d'une piste | Bouton **FX** : C1 / C2 = les 2 réglages principaux de l'effet du son, C3 / C4 = envois Reverb et Delay. |
-| Enregistrer des mouvements | **REC** puis **PLAY**, et tourne C1-C4 : c'est MOTION. **SHIFT + MOD** pour le DESIGNER ou pour effacer. |
-| Éditer un pas | **SHIFT + pad** en mode SEQ → C1-C4 = NOTE / VEL / STA / LEN (TONE) ou VEL / STA / MTE / SUB (DRUM). |
-| Charger un sample | Piste DRUM : glisse un fichier WAV sur un pad. Ou **SHIFT + SOUND** → LOAD SAMPLE. |
+| Éditer en profondeur | **SHIFT + SOUND**. Chaque page montre 4 réglages, tournés avec **C1-C4**. **< >** change de page, **SHIFT + < >** change de section. Dans l'écran de détail, clique sur une section ou un réglage. |
+| Éditer un pas | **SHIFT + pad** en mode SEQ → C1-C4 = NOTE / VEL / STA / LEN (ou VEL / STA / MTE / SUB). |
+| Effet global | **MULTI FX** l'allume, **FX PRM** / **FX DEPTH** le pilotent, **SHIFT + MULTI FX** le choisit. |
+| Enregistrer des mouvements | **●** puis **▶**, et tourne C1-C4 (MOTION). **SHIFT + MOD** pour le DESIGNER. |
+| Charger un sample | Glisse un WAV sur un pad (batterie) ou sur la machine (piste de synthé : oscillateur PCM). |
 | Enregistrer le projet | **SHIFT + TEMPO** (WRITE). Le projet est aussi sauvé avec ton set Ableton. |
 
-**SHIFT** se clique une fois puis on clique le bouton voulu (ou on tient la touche Maj du clavier).
-Dans un menu : **VALUE** change la valeur, la molette sur l'écran déplace le curseur, un clic sur VALUE valide une action, **EXIT** ferme.
-
-### Les raccourcis SHIFT
-
-| Bouton | Seul | SHIFT + bouton |
-| --- | --- | --- |
-| SOUND | C1-C4 = son | TONE EDIT / KIT EDIT |
-| FILTER | C1-C4 = filtre | UTILITY |
-| MOD | C1-C4 = modulation | MOTION (DESIGNER, CLEAR) |
-| FX | C1-C4 = effet du son + envois | COPY |
-| MULTI FX | allumer / éteindre l'effet global | FX EDIT (MFX, Reverb, Delay) |
-| TRACK 1-4 | choisir la piste | TRACK SETTING (type TONE/DRUM, mixage) |
-| < > | changer de mesure | CLIP EDIT |
-| PROJECT | menu projet | CLEAR (puis un pad) |
-| TEMPO | tempo | WRITE |
-| REC | armer l'enregistrement | réglages d'enregistrement |
-| CLIP | mode CLIP | CLIP EDIT |
-| NOTE | mode NOTE | NOTE MODE SETTING |
-| EXIT | retour | TAP TEMPO |
+**SHIFT** se clique une fois puis on clique le bouton voulu (ou on tient la touche Maj). La fonction SHIFT est écrite sous chaque bouton, comme sur la machine.
 
 ---
 
-## Ce que contient la machine (v0.3)
+## Ce que contient la machine (v0.4)
 
 **Piste TONE : le synthé, organisé comme ZEN-Core**
 - Jusqu'à **4 partials** par son. Chacun a son oscillateur (VA 9 formes, SuperSAW, NOISE ou **PCM** avec ton propre sample), son pitch, son filtre, son ampli, 2 LFO, 2 Step LFO et un EQ.
@@ -82,7 +66,7 @@ Dans un menu : **VALUE** change la valeur, la molette sur l'écran déplace le c
 **Piste DRUM : les instruments**
 - 16 instruments, chacun avec **3 couches** de samples (WAVE 1-3) : fondu selon la vélocité, accord, niveau, pan, début/fin, reverse, gain.
 - Enveloppes de pitch, de filtre et d'ampli, filtre multimode, Voice MULTI/SINGLE, Env Mode NO-SUS/SUSTAIN, mute groups.
-- **Kit ANKS** de 16 sons fabriqués par synthèse + sauvegarde de tes kits (`.mcr7kit`).
+- **9 kits ANKS** fabriqués par synthèse (ANKS, 808 STYLE, 909 STYLE, ELECTRO, INDUS, LO-FI, PERCUSSION, GLITCH, MINIMAL) + sauvegarde de tes kits (`.mcr7kit`).
 
 **Effets (MULTI FX)** : 20 effets qui sculptent le son
 - Filtres : SUPER FILTER, MULTI MODE FILTER, STEP FILTER, ISOLATOR
@@ -101,7 +85,7 @@ Dans un menu : **VALUE** change la valeur, la molette sur l'écran déplace le c
 
 **Glisser-déposer** : un WAV sur un pad de batterie le charge ; sur une piste TONE il devient l'oscillateur PCM du partial choisi. Les fichiers `.mcr7`, `.mcr7tone` et `.mcr7kit` se chargent aussi en les glissant sur la machine.
 
-La suite est prévue dans [CHANGELOG.md](CHANGELOG.md) : v0.4 (Looper, Scatter, accords, arpégiateur), v0.5 (reste des effets, compresseur, EQ), puis v1.0 et une version 8 pistes.
+La suite est prévue dans [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

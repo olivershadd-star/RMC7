@@ -302,6 +302,28 @@ int main (int argc, char** argv)
         if (! okMotion) ++presetFail;
     }
 
+    // ---------------------------------------------------------- chaque kit ANKS
+    for (int k = 0; k < numKitPresets(); ++k)
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        applyKitPreset (pr, 0, k);
+        for (int t = 1; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        double pk = 0.0; int nanc = 0;
+        for (int blk = 0; blk < 16 * 12; ++blk)
+        {
+            if (blk % 12 == 0) { UiEvent e; e.kind = UiEvent::NoteOn; e.track = 0; e.a = (int16_t) (blk / 12); e.b = 110; en.push (e); }
+            b.clear(); en.process (b, m, host);
+            for (int i = 0; i < block; ++i) if (! std::isfinite (b.getSample (0, i))) ++nanc;
+            pk = std::max (pk, (double) b.getMagnitude (0, block));
+        }
+        const bool okk = nanc == 0 && pk > 0.02 && pk < 0.999;
+        if (! okk) ++presetFail;
+        std::printf ("  KIT %-12s peak=%.3f %s\n", kitPresetName (k), pk, okk ? "" : "<-- A VERIFIER");
+    }
+
     std::printf ("sons a verifier : %d\n", presetFail);
 
     const bool pass = presetFail == 0 && bad == 0 && peak > 0.05 && peak <= 1.0 && rms > 0.01 && ok

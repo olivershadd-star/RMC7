@@ -1,5 +1,19 @@
 # Journal des versions
 
+## v0.4.0 — 2026-12-06
+La facade du MC-101.
+- Facade refaite d'apres la vraie machine : VOLUME, MULTI FX, FX PRM, FX DEPTH, ecran, VALUE en haut ;
+  SHIFT, PROJECT, TRACK SEL (2x2), MEASURE, LED, PLAY, REC a gauche ; 4 faders ; CONTROL C1-C4 et
+  SOUND / FILTER / MOD / FX ; EXIT, TEMPO, CLIP, SEQ, NOTE, SCATTER a droite ; 16 pads sur 2 rangees de 8.
+- Ecran principal agrandi + ecran de detail au-dessus de la facade (4 pistes, listes completes, cases PARTIAL / WAVE).
+- Menus a la Roland : pages de 4 reglages tournes avec C1-C4, < > pour les pages, SHIFT + < > pour les sections.
+- VALUE choisit directement le son ou le kit de la piste ; SHIFT + VALUE saute de categorie ; tes sons et kits
+  enregistres (Documents/MCR7) apparaissent dans la liste.
+- Clavier du mode NOTE comme sur les pads : C D E F G A B C, dieses au-dessus, OCT- / OCT+, REST/TIE.
+- Enregistrement pas a pas (REC a l'arret en mode NOTE).
+- Bouton VOLUME, LED de mesure.
+- 9 kits ANKS : ANKS, 808 STYLE, 909 STYLE, ELECTRO, INDUS, LO-FI, PERCUSSION, GLITCH, MINIMAL.
+
 ## v0.3.0 — 2026-12-06
 Les effets et MOTION.
 - 20 MFX : SUPER FILTER, MULTI MODE FILTER, STEP FILTER, ISOLATOR, OVERDRIVE, DISTORTION, FUZZ,
@@ -39,7 +53,8 @@ Première version jouable.
 - Projet : sauvegarde dans le set Ableton et en fichier .mcr7 ; glisser-deposer de samples et de projets.
 
 ## Prevu
-- v0.4 : piste LOOPER avec time stretch, SCATTER, CHORD, arpegiateur, Clip Chain, banques de scenes, FIRST/LAST STEP.
-- v0.5 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP.
+- Banque de sons elargie (environ 128 sons ANKS).
+- v0.5 : piste LOOPER avec time stretch, SCATTER, CHORD, arpegiateur, Clip Chain, banques de scenes, FIRST/LAST STEP.
+- v0.6 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP, son par clip (Sound Src CLIP).
 - v1.0 : finitions et reglages compares a l'oreille.
 - v2.0 : version 8 pistes.

@@ -30,11 +30,12 @@ namespace mcr7::ui
         if (auto* c = getConstrainer())
         {
             c->setFixedAspectRatio ((double) kW / (double) kH);
-            c->setSizeLimits (kW * 6 / 10, kH * 6 / 10, kW * 2, kH * 2);
+            c->setSizeLimits (kW / 2, kH / 2, kW * 2, kH * 2);
         }
-        setSize (kW, kH);
+        setSize (kW * 3 / 4, kH * 3 / 4);
         setWantsKeyboardFocus (true);
 
+        scanUserFiles();
         bindKnobs();
         startTimerHz (30);
     }
@@ -47,16 +48,36 @@ namespace mcr7::ui
 
     void MCR7Editor::buildPanel()
     {
-        content.addAndMakeVisible (display);
-        display.onTabClicked = [this] (int t) { if (menu) { menu->setTab (t); display.repaint(); } };
-        display.onRowClicked = [this] (int r)
+        // ---- ecrans
+        for (auto* scr : { &mainScreen, &detailScreen })
         {
-            if (! menu) return;
-            if (menu->row == r) { onValueEnter(); return; }   // deuxieme clic = ENTER
-            menu->row = r;
-            display.repaint();
-        };
-        display.onWheel = [this] (int d) { if (menu) { menu->moveRow (-d); display.repaint(); } };
+            content.addAndMakeVisible (*scr);
+            scr->onTabClicked = [this] (int t) { if (menu) { menu->setTab (t); bindKnobs(); repaintScreens(); } };
+            scr->onRowClicked = [this] (int r)
+            {
+                if (! menu) return;
+                if (menu->row == r) { onValueEnter(); return; }   // deuxieme clic = ENTER
+                menu->row = r;
+                bindKnobs();
+                repaintScreens();
+            };
+            scr->onWheel = [this] (int d) { if (menu) { menu->moveRow (-d); bindKnobs(); repaintScreens(); } };
+            scr->onChipClicked = [this] (int i)
+            {
+                if (! menu) return;
+                if (menu->title.startsWith ("TONE EDIT"))
+                {
+                    auto& tn = track (selTrack()).tone;
+                    if (selPartial == i)   // deuxieme clic : allume / eteint le partial
+                        tn.setP (i, PartialP::Switch, tn.getP (i, PartialP::Switch) == 1 ? 0 : 1);
+                    selPartial = i;
+                }
+                else if (menu->title.startsWith ("KIT EDIT"))
+                    selLayer = i;
+                bindKnobs();
+                repaintScreens();
+            };
+        }
 
         content.addAndMakeVisible (valueDial);
         valueDial.onTurn  = [this] (int d, bool fast) { onValueTurn (d, fast); };
@@ -67,7 +88,10 @@ namespace mcr7::ui
                          &btnClip, &btnSeq, &btnNote, &btnScatter })
             content.addAndMakeVisible (*b);
 
-        btnPlay.big = true;
+        btnPlay.symbol = "play";
+        btnRec.symbol = "rec";
+        btnPlay.ledColour = juce::Colour (0xff4cd964);
+        btnRec.ledColour = juce::Colour (0xffff3b30);
 
         btnShift.onClick = [this] (const juce::ModifierKeys&) { shiftLatched = ! shiftLatched; refreshButtons(); };
         btnExit.onClick  = [this] (const juce::ModifierKeys& m) { exitPressed (consumeShift (m)); };
@@ -94,29 +118,19 @@ namespace mcr7::ui
             if (gt == Mfx::DjfxLooper) Mfx::setParam (project.globalMfx, 2, on ? 1 : 0);
             if (gt == Mfx::BpmLooper)  Mfx::setParam (project.globalMfx, 1, on ? 1 : 0);
             project.globalMfxOn.store (on);
-            display.showPopup ("MULTI FX", juce::String (Mfx::info (gt).name) + (on ? "  ON" : "  OFF"), 900);
+            popup ("MULTI FX", juce::String (Mfx::info (gt).name) + (on ? "  ON" : "  OFF"), 900);
             refreshButtons();
         };
 
-        btnMeasPrev.onClick = [this] (const juce::ModifierKeys& m)
-        {
-            if (consumeShift (m)) { openClipEdit(); return; }
-            page = juce::jmax (0, page - 1);
-            display.showPopup ("MEASURE", juce::String (page + 1) + " / " + juce::String (numPages (selTrack())), 700);
-        };
-        btnMeasNext.onClick = [this] (const juce::ModifierKeys& m)
-        {
-            if (consumeShift (m)) { openClipEdit(); return; }
-            page = juce::jmin (numPages (selTrack()) - 1, page + 1);
-            display.showPopup ("MEASURE", juce::String (page + 1) + " / " + juce::String (numPages (selTrack())), 700);
-        };
+        btnMeasPrev.onClick = [this] (const juce::ModifierKeys& m) { measurePressed (-1, consumeShift (m)); };
+        btnMeasNext.onClick = [this] (const juce::ModifierKeys& m) { measurePressed (1, consumeShift (m)); };
 
         btnProject.onClick = [this] (const juce::ModifierKeys& m)
         {
             if (consumeShift (m))
             {
                 clearLatch = ! clearLatch;
-                if (clearLatch) display.showPopup ("CLEAR", "Appuie sur un pad", 1500);
+                if (clearLatch) popup ("CLEAR", "Appuie sur un pad", 1500);
                 refreshButtons();
             }
             else openProjectMenu();
@@ -130,13 +144,19 @@ namespace mcr7::ui
         {
             if (consumeShift (m)) { openRecSetting(); return; }
             engine.recArmed.store (! engine.recArmed.load());
+            if (engine.recArmed.load() && ! engine.playing.load() && padMode == PadMode::Note && ! isDrum (selTrack()))
+            {
+                stepCursor = 0;
+                lastStepRec = -1;
+                popup ("STEP REC", "pads = notes, REST/TIE = avancer", 1500);
+            }
             refreshButtons();
         };
         btnPlay.onClick = [this] (const juce::ModifierKeys&)
         {
             if (proc.hostIsPlaying())
             {
-                display.showPopup ("TRANSPORT", "Pilote par l'hote");
+                popup ("TRANSPORT", "Pilote par l'hote");
                 return;
             }
             UiEvent e; e.kind = UiEvent::TogglePlay;
@@ -144,15 +164,16 @@ namespace mcr7::ui
         };
 
         btnClip.onClick    = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) openClipEdit(); else setPadMode (PadMode::Clip); };
-        btnSeq.onClick     = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) comingSoon ("FIRST/LAST STEP", "v0.3"); else setPadMode (PadMode::Seq); };
+        btnSeq.onClick     = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) comingSoon ("FIRST/LAST STEP", "v0.5"); else setPadMode (PadMode::Seq); };
         btnNote.onClick    = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) openNoteSetting(); else setPadMode (PadMode::Note); };
-        btnScatter.onClick = [this] (const juce::ModifierKeys& m) { juce::ignoreUnused (consumeShift (m)); comingSoon ("SCATTER", "v0.3"); };
+        btnScatter.onClick = [this] (const juce::ModifierKeys& m) { juce::ignoreUnused (consumeShift (m)); comingSoon ("SCATTER", "v0.5"); };
 
-        // C1-C4
+        // ---- C1-C4
         for (int i = 0; i < 4; ++i)
         {
             auto& k = cKnobs[(size_t) i];
             k.caption = "C" + juce::String (i + 1);
+            k.captionAbove = true;
             content.addAndMakeVisible (k);
             k.slider.onValueChange = [this, i]
             {
@@ -163,12 +184,18 @@ namespace mcr7::ui
                 {
                     b.set (v);
                     recordMotion (b, b.get());
-                    display.showPopup (b.name, b.format (b.get()), 900);
+                    if (menu)
+                    {
+                        menu->row = menu->pageFirst() + i;   // le reglage touche devient le reglage choisi
+                        repaintScreens();
+                    }
+                    else
+                        popup (b.name, b.format (b.get()), 900);
                 }
             };
         }
 
-        // FX PRM / FX DEPTH : les deux parametres principaux du MULTI FX global
+        // ---- FX PRM / FX DEPTH : les deux parametres principaux du MULTI FX global
         auto setupFxKnob = [this] (Knob& k, const juce::String& caption, bool depth)
         {
             k.caption = caption;
@@ -182,15 +209,25 @@ namespace mcr7::ui
                 const int v = (int) std::lround (k.slider.getValue());
                 if (v == slot.get (idx)) return;
                 Mfx::setParam (slot, idx, v);
-                display.showPopup (juce::String (ti.name) + " : " + ti.params[idx].name,
-                                   formatParam (ti.params[idx], slot.get (idx)), 900);
+                popup (juce::String (ti.name) + " : " + ti.params[idx].name, formatParam (ti.params[idx], slot.get (idx)), 900);
             };
             content.addAndMakeVisible (k);
         };
         setupFxKnob (fxPrm, "FX PRM", false);
         setupFxKnob (fxDepth, "FX DEPTH", true);
 
-        // faders + TRACK SEL
+        // ---- VOLUME (niveau general)
+        volumeKnob.caption = "VOLUME";
+        volumeKnob.slider.setRange (0, 127, 1);
+        volumeKnob.slider.setValue (project.global.get (GlobalP::ProjLevel), juce::dontSendNotification);
+        volumeKnob.slider.onValueChange = [this]
+        {
+            project.global.set (globalDefs, GlobalP::ProjLevel, (int) volumeKnob.slider.getValue());
+            popup ("VOLUME", juce::String (project.global.get (GlobalP::ProjLevel)), 700);
+        };
+        content.addAndMakeVisible (volumeKnob);
+
+        // ---- faders + TRACK SEL
         for (int t = 0; t < kNumTracks; ++t)
         {
             auto& f = faders[(size_t) t];
@@ -202,11 +239,11 @@ namespace mcr7::ui
             f.onValueChange = [this, t]
             {
                 track (t).mix.set (trackDefs, TrackP::Level, (int) faders[(size_t) t].getValue());
-                display.showPopup ("TRACK " + juce::String (t + 1) + " LEVEL", juce::String (track (t).mix.get (TrackP::Level)), 700);
+                popup ("TRACK " + juce::String (t + 1) + " LEVEL", juce::String (track (t).mix.get (TrackP::Level)), 700);
             };
             content.addAndMakeVisible (f);
 
-            auto b = std::make_unique<PanelButton> ("TRACK " + juce::String (t + 1), "SET");
+            auto b = std::make_unique<PanelButton> (juce::String (t + 1));
             b->ledColour = Colours::track (t);
             b->onClick = [this, t] (const juce::ModifierKeys& m)
             {
@@ -223,10 +260,13 @@ namespace mcr7::ui
             trackSel[(size_t) t] = std::move (b);
         }
 
-        // pads
+        // ---- pads (2 rangees de 8, comme sur la machine)
+        static const char* printed[16] = { "OCT-", "C#", "D#", "REST/TIE", "F#", "G#", "A#", "OCT+",
+                                           "C", "D", "E", "F", "G", "A", "B", "C" };
         for (int i = 0; i < kNumPads; ++i)
         {
             auto pad = std::make_unique<Pad> (i);
+            pad->printed = printed[i];
             pad->onPress   = [this] (int idx, const juce::ModifierKeys& m) { onPadPress (idx, m); };
             pad->onRelease = [this] (int idx) { onPadRelease (idx); };
             content.addAndMakeVisible (*pad);
@@ -239,77 +279,177 @@ namespace mcr7::ui
 
     void MCR7Editor::layoutPanel()
     {
-        display.setBounds (20, 54, 420, 200);
-        valueDial.setBounds (466, 60, 84, 84);
-        btnExit.setBounds (462, 164, 92, 36);
-        btnShift.setBounds (462, 212, 92, 36);
+        const int sh = PanelButton::kShiftH + 2;
+        detailScreen.setBounds (20, 12, kW - 40, kDetailH - 24);
 
-        const int kx = 20, kw = 105;
-        for (int i = 0; i < 4; ++i)
-            cKnobs[(size_t) i].setBounds (kx + i * kw + 18, 272, 70, 82);
+        const int py = kDetailH;   // haut de la facade
 
+        // ---- rangee du haut
+        volumeKnob.setBounds (50, py + 58, 104, 120);
+        btnMfx.setBounds (300, py + 88, 104, 40 + sh);
+        fxPrm.setBounds (440, py + 58, 104, 120);
+        fxDepth.setBounds (570, py + 58, 104, 120);
+        mainScreen.setBounds (712, py + 52, 530, 156);
+        valueDial.setBounds (1262, py + 52, 116, 116);
+
+        // ---- colonne de gauche
+        btnShift.setBounds (40, py + 228, 112, 46);
+        btnProject.setBounds (166, py + 228, 112, 46 + sh);
+        trackSel[0]->setBounds (52, py + 330, 102, 52);
+        trackSel[1]->setBounds (166, py + 330, 102, 52);
+        trackSel[2]->setBounds (52, py + 394, 102, 52);
+        trackSel[3]->setBounds (166, py + 394, 102, 52);
+        btnMeasPrev.setBounds (52, py + 496, 102, 46);
+        btnMeasNext.setBounds (166, py + 496, 102, 46);
+        btnPlay.setBounds (52, py + 628, 102, 56);
+        btnRec.setBounds (166, py + 628, 102, 56 + sh);
+
+        // ---- faders
+        for (int t = 0; t < kNumTracks; ++t)
+            faders[(size_t) t].setBounds (346 + t * 112, py + 258, 64, 196);
+
+        // ---- CONTROL
         PanelButton* banks[] = { &btnSound, &btnFilter, &btnMod, &btnFx };
         for (int i = 0; i < 4; ++i)
-            banks[i]->setBounds (kx + i * kw + 8, 362, 90, 36);
-
-        fxPrm.setBounds (452, 272, 58, 70);
-        fxDepth.setBounds (512, 272, 58, 70);
-        btnMfx.setBounds (462, 362, 92, 36);
-
-        for (int t = 0; t < kNumTracks; ++t)
         {
-            faders[(size_t) t].setBounds (kx + t * kw + 33, 414, 40, 150);
-            trackSel[(size_t) t]->setBounds (kx + t * kw + 8, 576, 90, 40);
+            cKnobs[(size_t) i].setBounds (800 + i * 112, py + 252, 96, 110);
+            banks[i]->setBounds (803 + i * 112, py + 380, 90, 42 + sh);
         }
 
-        btnMeasPrev.setBounds (452, 420, 54, 36);
-        btnMeasNext.setBounds (512, 420, 54, 36);
-        btnProject.setBounds (452, 468, 114, 36);
-        btnTempo.setBounds (452, 516, 114, 36);
-        btnRec.setBounds (452, 576, 54, 40);
-        btnPlay.setBounds (512, 576, 60, 40);
+        // ---- colonne de droite
+        btnExit.setBounds (1276, py + 228, 102, 46 + sh);
+        btnTempo.setBounds (1276, py + 302, 102, 46 + sh);
+        btnClip.setBounds (1276, py + 410, 102, 46);
+        btnSeq.setBounds (1276, py + 466, 102, 46);
+        btnNote.setBounds (1276, py + 522, 102, 46);
+        btnScatter.setBounds (1276, py + 578, 102, 46 + sh);
 
-        const int px = 610, py = 104, ps = 112;
-        PanelButton* modes[] = { &btnClip, &btnSeq, &btnNote, &btnScatter };
-        for (int i = 0; i < 4; ++i)
-            modes[i]->setBounds (px + i * ps + 6, 54, ps - 12, 38);
-
+        // ---- pads : 2 rangees de 8
+        const int px = 324, step = 116, ps = 108;
         for (int i = 0; i < kNumPads; ++i)
-            pads[(size_t) i]->setBounds (px + (i % 4) * ps, py + (i / 4) * ps, ps - 8, ps - 8);
+            pads[(size_t) i]->setBounds (px + (i % 8) * step, py + (i < 8 ? 478 : 604), ps, 112);
     }
 
     void MCR7Editor::paint (juce::Graphics& g)
     {
-        g.fillAll (Colours::panel);
+        g.fillAll (juce::Colour (0xff141516));
 
-        // la facade est dessinee dans "content" ; ici seulement le fond
         juce::Graphics::ScopedSaveState s (g);
         g.addTransform (content.getTransform());
 
-        g.setColour (Colours::panelLight);
-        g.fillRoundedRectangle (juce::Rectangle<float> (8.0f, 8.0f, (float) kW - 16.0f, (float) kH - 16.0f), 10.0f);
-        g.setColour (Colours::panel);
-        g.fillRoundedRectangle (juce::Rectangle<float> (596.0f, 46.0f, 4.0f * 112.0f + 6.0f, 4.0f * 112.0f + 64.0f), 8.0f);
+        // ---- bandeau de l'ecran de detail (ajout ANKS au-dessus de la machine)
+        g.setColour (juce::Colour (0xff1e2023));
+        g.fillRoundedRectangle (juce::Rectangle<float> (8.0f, 4.0f, (float) kW - 16.0f, (float) kDetailH - 8.0f), 10.0f);
 
-        g.setColour (Colours::text);
-        g.setFont (panelFont (22.0f, true));
-        g.drawText ("MCR7", 22, 14, 120, 30, juce::Justification::centredLeft);
-        g.setColour (Colours::accent);
+        // ---- facade
+        const float py = (float) kDetailH;
+        auto face = juce::Rectangle<float> (8.0f, py + 4.0f, (float) kW - 16.0f, (float) kPanelH - 14.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.fillRoundedRectangle (face.translated (0.0f, 4.0f), 14.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff26282b), 0.0f, face.getY(),
+                                                 juce::Colour (0xff1b1c1e), 0.0f, face.getBottom(), false));
+        g.fillRoundedRectangle (face, 14.0f);
+
+        const auto print = juce::Colour (0xffd9dadc);
+        const auto printDim = juce::Colour (0xffa3a5a9);
+
+        // marque
+        g.setColour (print);
+        g.setFont (panelFont (30.0f, true));
+        g.drawText ("ANKS Labs", 44, (int) py + 16, 300, 38, juce::Justification::centredLeft);
+        g.setFont (panelFont (15.0f, true));
+        g.drawText ("GROOVEBOX", 980, (int) py + 18, 130, 34, juce::Justification::centredRight);
+        g.setFont (panelFont (34.0f, true));
+        g.drawText ("MCR7", 1118, (int) py + 12, 160, 42, juce::Justification::centredLeft);
         g.setFont (panelFont (12.0f, true));
-        g.drawText ("ANKS Labs", 100, 20, 120, 20, juce::Justification::centredLeft);
-        g.setColour (Colours::textDim);
+        g.setColour (printDim);
+        g.drawText ("v" + juce::String (versionString()), 1290, (int) py + 26, 80, 20, juce::Justification::centredLeft);
+        g.setColour (print);
+        g.setFont (panelFont (13.0f, true));
+        g.drawText ("VALUE", 1262, (int) py + 172, 116, 18, juce::Justification::centred);
+
+        // titres de groupes, avec la fonction SHIFT dessous comme sur la machine
+        auto groupTitle = [&] (const juce::String& text, int x, int y, int w, const juce::String& shiftText = {})
+        {
+            g.setColour (print);
+            g.setFont (panelFont (13.0f, true));
+            g.drawText (text, x, y, w, 16, juce::Justification::centred);
+            g.drawLine ((float) x, (float) y + 8.0f, (float) x + (float) w / 2.0f - 50.0f, (float) y + 8.0f, 1.2f);
+            g.drawLine ((float) x + (float) w / 2.0f + 50.0f, (float) y + 8.0f, (float) (x + w), (float) y + 8.0f, 1.2f);
+            g.drawLine ((float) x, (float) y + 8.0f, (float) x, (float) y + 16.0f, 1.2f);
+            g.drawLine ((float) (x + w), (float) y + 8.0f, (float) (x + w), (float) y + 16.0f, 1.2f);
+            if (shiftText.isNotEmpty())
+            {
+                auto box = juce::Rectangle<float> ((float) x + (float) w / 2.0f - 26.0f, (float) y + 17.0f, 52.0f, 13.0f);
+                g.setColour (juce::Colour (0xff6c6e72));
+                g.drawRoundedRectangle (box, 2.0f, 1.0f);
+                g.setColour (juce::Colour (0xffb7b9bd));
+                g.setFont (panelFont (9.5f, true));
+                g.drawText (shiftText, box, juce::Justification::centred);
+            }
+        };
+        groupTitle ("TRACK SEL", 46, (int) py + 296, 228, "EDIT");
+        groupTitle ("MEASURE", 46, (int) py + 462, 228, "EDIT");
+
+        // LED de mesure (4)
+        const int pages = numPages (selTrack());
+        for (int i = 0; i < 4; ++i)
+        {
+            const bool on = (padMode == PadMode::Seq && i == page) || (padMode != PadMode::Seq && i < pages && engine.playing.load()
+                            && (int) std::floor (engine.position.load() / 4.0) % juce::jmax (1, pages) == i);
+            g.setColour (on ? juce::Colour (0xffff4136) : juce::Colour (0xff3a3b3d));
+            g.fillEllipse (100.0f + (float) i * 40.0f, py + 572.0f, 9.0f, 9.0f);
+        }
+
+        // en-tetes des pistes 1-4 et CONTROL
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            auto b = juce::Rectangle<float> (330.0f + (float) t * 112.0f, py + 222.0f, 96.0f, 20.0f);
+            g.setColour (juce::Colour (0xffc9cacc));
+            g.fillRect (b);
+            g.setColour (juce::Colours::black);
+            g.setFont (panelFont (14.0f, true));
+            g.drawText (juce::String (t + 1), b, juce::Justification::centred);
+        }
+        {
+            auto b = juce::Rectangle<float> (792.0f, py + 222.0f, 452.0f, 20.0f);
+            g.setColour (juce::Colour (0xffc9cacc));
+            g.fillRect (b);
+            g.setColour (juce::Colours::black);
+            g.drawText ("CONTROL", b, juce::Justification::centred);
+        }
+
+        // cadre de la zone des pads
+        g.setColour (print);
+        g.drawLine (316.0f, py + 222.0f, 316.0f, py + 724.0f, 1.5f);
+        g.drawLine (1256.0f, py + 222.0f, 1256.0f, py + 724.0f, 1.5f);
+        g.drawLine (784.0f, py + 222.0f, 784.0f, py + 470.0f, 1.0f);
+        for (int t = 1; t < kNumTracks; ++t)
+            g.drawLine (322.0f + (float) t * 112.0f, py + 246.0f, 322.0f + (float) t * 112.0f, py + 460.0f, 0.6f);
+
+        // groupe PAD (crochet)
+        g.setFont (panelFont (13.0f, true));
+        g.drawText ("PAD", 1276, (int) py + 384, 102, 16, juce::Justification::centred);
+        g.drawLine (1272.0f, py + 392.0f, 1300.0f, py + 392.0f, 1.2f);
+        g.drawLine (1352.0f, py + 392.0f, 1382.0f, py + 392.0f, 1.2f);
+        g.drawLine (1382.0f, py + 392.0f, 1382.0f, py + 640.0f, 1.2f);
+
+        // aide discrete
+        g.setColour (printDim.withAlpha (0.7f));
         g.setFont (panelFont (11.0f));
-        g.drawText ("GROOVEBOX 4 TRACKS  v" + juce::String (versionString()), 180, 20, 260, 20, juce::Justification::centredLeft);
+        g.drawText ("SHIFT : clic puis bouton (ou touche Maj).  Clic droit sur une piste : stop / lecture.  Espace : PLAY.",
+                    324, (int) py + 734, 930, 16, juce::Justification::centredLeft);
+    }
 
-        g.setColour (Colours::textDim);
-        g.setFont (panelFont (10.0f));
-        g.drawText ("VALUE", 462, 44, 92, 14, juce::Justification::centred);
-        g.drawText ("SHIFT puis bouton = fonction en couleur", 610, 560, 440, 14, juce::Justification::centredLeft);
+    void MCR7Editor::popup (const juce::String& title, const juce::String& value, int ms)
+    {
+        mainScreen.showPopup (title, value, ms);
+    }
 
-        // separations
-        g.setColour (Colours::panelEdge);
-        g.drawHorizontalLine (264, 20.0f, 580.0f);
-        g.drawHorizontalLine (406, 20.0f, 580.0f);
+    void MCR7Editor::repaintScreens()
+    {
+        mainScreen.repaint();
+        detailScreen.repaint();
     }
 
     void MCR7Editor::resized()
@@ -371,15 +511,137 @@ namespace mcr7::ui
         const char* names[] = { "SOUND", "FILTER", "MOD", "FX" };
         juce::String txt;
         for (auto& kb : knobBindings) txt << (kb.valid() ? kb.name : "-") << "  ";
-        display.showPopup (names[(int) b], txt.trim(), 900);
+        popup (names[(int) b], txt.trim(), 900);
     }
 
     int MCR7Editor::padToNote (int pad) const
     {
-        const int row = 3 - pad / 4, col = pad % 4;
+        // clavier imprime sur les pads du MC-101 :
+        //   rangee du haut : OCT-  C#  D#  REST/TIE  F#  G#  A#  OCT+
+        //   rangee du bas  : C  D  E  F  G  A  B  C
+        static const int semis[16] = { -1, 1, 3, -1, 6, 8, 10, -1, 0, 2, 4, 5, 7, 9, 11, 12 };
+        if (! juce::isPositiveAndBelow (pad, 16) || semis[pad] < 0)
+            return -1;
         const int oct = project.global.get (GlobalP::NoteOctave);
         const int trans = project.global.get (GlobalP::NoteTranspose);
-        return juce::jlimit (0, 127, 48 + 12 * oct + trans + row * 4 + col);
+        return juce::jlimit (0, 127, 60 + 12 * oct + trans + semis[pad]);
+    }
+
+    void MCR7Editor::measurePressed (int dir, bool shift)
+    {
+        if (menu)
+        {
+            // dans un menu : page (ou section avec SHIFT)
+            if (shift) menu->setTab (menu->tab + dir);
+            else       menu->nextPage (dir);
+            bindKnobs();
+            repaintScreens();
+            return;
+        }
+        if (shift) { openClipEdit(); return; }
+        page = juce::jlimit (0, numPages (selTrack()) - 1, page + dir);
+        popup ("MEASURE", juce::String (page + 1) + " / " + juce::String (numPages (selTrack())), 700);
+    }
+
+    void MCR7Editor::stepRecord (int pad)
+    {
+        const int t = selTrack();
+        auto& clip = currentClip (t);
+        const int L = clipLength (t);
+        stepCursor = juce::jlimit (0, L - 1, stepCursor);
+
+        if (pad == 3)   // REST/TIE
+        {
+            if (lastStepRec >= 0 && shiftLatched)
+            {
+                // TIE : allonge la note precedente d'un pas
+                auto& s = clip.tone[(size_t) lastStepRec];
+                for (auto& l : s.len) l.store ((uint8_t) juce::jmin (128, (int) l.load() + 4));
+                shiftLatched = false;
+                popup ("STEP REC", "TIE", 500);
+            }
+            else
+                popup ("STEP REC", "REST", 500);
+            stepCursor = (stepCursor + 1) % L;
+            return;
+        }
+
+        const int note = padToNote (pad);
+        if (note < 0) return;
+        auto& s = clip.tone[(size_t) stepCursor];
+        s.clear();
+        s.note[0].store ((int8_t) note);
+        s.vel[0].store ((uint8_t) project.global.get (GlobalP::PadVelo));
+        s.len[0].store (4);
+        lastStepRec = stepCursor;
+        popup ("STEP REC  " + juce::String (stepCursor + 1) + "/" + juce::String (L),
+               juce::MidiMessage::getMidiNoteName (note, true, true, 4), 600);
+        stepCursor = (stepCursor + 1) % L;
+        page = stepCursor / kStepsPerPage;
+    }
+
+    void MCR7Editor::scanUserFiles()
+    {
+        userTones.clear();
+        userKits.clear();
+        for (const auto& f : userFolder ("Tones").findChildFiles (juce::File::findFiles, false, "*.mcr7tone"))
+            userTones.add (f.getFullPathName());
+        for (const auto& f : userFolder ("Kits").findChildFiles (juce::File::findFiles, false, "*.mcr7kit"))
+            userKits.add (f.getFullPathName());
+        userTones.sort (true);
+        userKits.sort (true);
+    }
+
+    void MCR7Editor::browseSound (int delta, bool category)
+    {
+        const int t = selTrack();
+        auto& tr = track (t);
+
+        if (isDrum (t))
+        {
+            const int nPresets = numKitPresets();
+            const int total = nPresets + userKits.size();
+            int cur = -1;
+            for (int i = 0; i < nPresets; ++i) if (tr.kitName == kitPresetName (i)) cur = i;
+            for (int i = 0; i < userKits.size(); ++i)
+                if (juce::File (userKits[i]).getFileNameWithoutExtension().toUpperCase().substring (0, 16) == tr.kitName) cur = nPresets + i;
+            const int next = juce::jlimit (0, total - 1, cur + delta);
+            if (next == cur) return;
+            if (next < nPresets) applyKitPreset (project, t, next);
+            else project.loadKit (t, juce::File (userKits[next - nPresets]));
+            popup (next < nPresets ? "KIT ANKS" : "KIT USER", tr.kitName, 900);
+            bindKnobs();
+            return;
+        }
+
+        const int nPresets = numTonePresets();
+        const int total = nPresets + userTones.size();
+        int cur = findTonePreset (tr.tone.name);
+        if (cur < 0)
+            for (int i = 0; i < userTones.size(); ++i)
+                if (juce::File (userTones[i]).getFileNameWithoutExtension().toUpperCase().substring (0, 16) == tr.tone.name) cur = nPresets + i;
+
+        int next = cur + delta;
+        if (category && cur >= 0 && cur < nPresets)
+        {
+            // saute a la premiere entree de la categorie suivante / precedente
+            const juce::String cat = tonePresetCategory (cur);
+            next = cur;
+            if (delta > 0) { while (next < nPresets && cat == tonePresetCategory (next)) ++next; }
+            else
+            {
+                while (next > 0 && cat == tonePresetCategory (next - 1)) --next;   // debut de la categorie
+                if (next > 0) { --next; const juce::String prev = tonePresetCategory (next);
+                                while (next > 0 && prev == tonePresetCategory (next - 1)) --next; }
+            }
+        }
+        next = juce::jlimit (0, total - 1, next);
+        if (next == cur) return;
+
+        if (next < nPresets) applyTonePreset (tr.tone, next);
+        else project.loadTone (t, juce::File (userTones[next - nPresets]));
+        popup (next < nPresets ? juce::String (tonePresetCategory (next)) : juce::String ("USER"), tr.tone.name, 900);
+        bindKnobs();
     }
 
     // ===================================================================== pads
@@ -396,7 +658,7 @@ namespace mcr7::ui
             {
                 tr.clips[(size_t) pad].copyFrom (project.tracks[(size_t) copyTrack].clips[(size_t) copyClip]);
                 copyPending = false;
-                display.showPopup ("COPY", "CLIP " + two (copyClip + 1) + " > " + two (pad + 1));
+                popup ("COPY", "CLIP " + two (copyClip + 1) + " > " + two (pad + 1));
                 return;
             }
             if (clearLatch)
@@ -404,7 +666,7 @@ namespace mcr7::ui
                 tr.clips[(size_t) pad].clear();
                 clearLatch = false;
                 refreshButtons();
-                display.showPopup ("CLEAR", "CLIP " + two (pad + 1));
+                popup ("CLEAR", "CLIP " + two (pad + 1));
                 return;
             }
             if (shift)
@@ -494,7 +756,25 @@ namespace mcr7::ui
             bindKnobs();
         }
         else
+        {
+            // touches de fonction du clavier
+            if (pad == 0 || pad == 7)
+            {
+                const int oct = juce::jlimit (-5, 5, project.global.get (GlobalP::NoteOctave) + (pad == 0 ? -1 : 1));
+                project.global.set (globalDefs, GlobalP::NoteOctave, oct);
+                popup ("OCTAVE", formatParam (globalDefs[GlobalP::NoteOctave], oct), 600);
+                return;
+            }
+            const bool stepRec = engine.recArmed.load() && ! engine.playing.load();
+            if (stepRec)
+                stepRecord (pad);
+            if (pad == 3)
+            {
+                if (! stepRec) popup ("REST/TIE", "REC a l'arret = pas a pas", 900);
+                return;
+            }
             e.a = (int16_t) padToNote (pad);
+        }
 
         heldNotes[(size_t) pad] = e.a;
         padHeld[(size_t) pad] = true;
@@ -518,35 +798,36 @@ namespace mcr7::ui
     // ===================================================================== VALUE / EXIT
     void MCR7Editor::onValueTurn (int delta, bool fast)
     {
+        const bool shiftHeld = shiftLatched || juce::ModifierKeys::getCurrentModifiers().isShiftDown();
         if (menu)
         {
-            if (shiftLatched || juce::ModifierKeys::getCurrentModifiers().isShiftDown())
-            {
+            if (shiftHeld)
                 menu->moveRow (-delta);
-            }
             else if (auto* it = menu->selected())
             {
                 if (it->change) it->change (delta * (fast ? it->coarseStep : 1));
                 else menu->moveRow (-delta);   // sur une action : deplace le curseur
             }
-            display.repaint();
+            bindKnobs();
+            repaintScreens();
             return;
         }
 
         const int t = selTrack();
-        if (isDrum (t) && padMode != PadMode::Clip)
+        if (isDrum (t) && padMode == PadMode::Seq)
         {
+            // TR-REC : VALUE choisit l'instrument a programmer
             const int inst = juce::jlimit (0, kDrumInsts - 1, selInst() + delta);
             engine.selectedInst[(size_t) t].store (inst);
             bindKnobs();
             auto* s = track (t).insts[(size_t) inst].firstSample();
-            display.showPopup ("INST " + two (inst + 1), s != nullptr ? s->name : "(vide)", 800);
+            popup ("INST " + two (inst + 1), s != nullptr ? s->name : "(vide)", 800);
             return;
         }
 
-        // sinon : tempo
-        project.global.set (globalDefs, GlobalP::Bpm, project.global.get (GlobalP::Bpm) + delta * (fast ? 5 : 1));
-        display.showPopup ("TEMPO", juce::String (project.global.get (GlobalP::Bpm)) + " BPM", 700);
+        // ecran d'accueil : VALUE choisit le son (ou le kit) de la piste, SHIFT + VALUE saute de categorie
+        if (shiftLatched) { shiftLatched = false; refreshButtons(); }
+        browseSound (delta, shiftHeld);
     }
 
     void MCR7Editor::onValueEnter()
@@ -557,7 +838,7 @@ namespace mcr7::ui
                 {
                     auto fn = it->action;   // l'action peut fermer le menu
                     fn();
-                    display.repaint();
+                    repaintScreens();
                 }
     }
 
@@ -585,7 +866,7 @@ namespace mcr7::ui
             const double avg = (tapTimes.back() - tapTimes.front()) / (double) (tapTimes.size() - 1);
             project.global.set (globalDefs, GlobalP::Bpm, (int) std::lround (60000.0 / avg));
         }
-        display.showPopup ("TAP TEMPO", juce::String (project.global.get (GlobalP::Bpm)) + " BPM", 800);
+        popup ("TAP TEMPO", juce::String (project.global.get (GlobalP::Bpm)) + " BPM", 800);
     }
 
     bool MCR7Editor::keyPressed (const juce::KeyPress& k)
@@ -680,6 +961,32 @@ namespace mcr7::ui
     {
         for (auto& b : knobBindings) b = {};
         const int t = selTrack();
+
+        if (menu)
+        {
+            // dans un menu, C1-C4 reglent les 4 reglages de la page affichee
+            for (int i = 0; i < 4; ++i)
+            {
+                auto* it = menu->onPage (i);
+                if (it == nullptr || ! it->get || ! it->set) continue;
+                KnobBinding b;
+                b.name = it->label;
+                b.min = it->min; b.max = it->max;
+                b.get = it->get;
+                b.set = it->set;
+                auto val = it->value;
+                b.format = [val] (int) { return val ? val() : juce::String(); };
+                knobBindings[(size_t) i] = b;
+            }
+            for (int i = 0; i < 4; ++i)
+            {
+                auto& k = cKnobs[(size_t) i];
+                const auto& b = knobBindings[(size_t) i];
+                if (b.valid() && b.max > b.min) k.slider.setRange (b.min, b.max, 1);
+            }
+            refreshKnobs();
+            return;
+        }
 
         if (stepSel >= 0 && padMode == PadMode::Seq)
         {
@@ -860,8 +1167,10 @@ namespace mcr7::ui
         refreshKnobs();
         refreshPads();
         refreshHome();
+        refreshChips();
         refreshButtons();
-        display.repaint();
+        repaintScreens();
+        repaint (0, getHeight() * kDetailH / kH, getWidth() * 320 / kW, getHeight() * 600 / kH);   // LED de mesure
     }
 
     void MCR7Editor::refreshButtons()
@@ -987,8 +1296,9 @@ namespace mcr7::ui
                 else
                 {
                     const int n = padToNote (i);
-                    p.label = noteName (n);
-                    p.brightness = (n % 12 == 0) ? 0.5f : 0.16f;
+                    p.brightness = n >= 0 && n % 12 == 0 ? 0.25f : 0.0f;
+                    if (n >= 0 && (i == 8 || i == 15)) p.label = noteName (n);
+                    if (i == 0 || i == 7) p.label = formatParam (globalDefs[GlobalP::NoteOctave], project.global.get (GlobalP::NoteOctave));
                 }
                 if (padHeld[(size_t) i]) p.brightness = 1.0f;
             }
@@ -999,7 +1309,7 @@ namespace mcr7::ui
 
     void MCR7Editor::refreshHome()
     {
-        auto& h = display.home;
+        auto& h = mainScreen.home;
         h.project = project.name;
         h.tempo = (proc.hasHostTransport() ? "HOST " : "") + juce::String (engine.currentBpm.load(), 1) + " BPM";
 
@@ -1060,7 +1370,32 @@ namespace mcr7::ui
         }
 
         // STEP EDIT
-        auto& se = display.stepEdit;
+        h.measure = page;
+        h.measures = numPages (t);
+        if (engine.recArmed.load() && ! engine.playing.load() && padMode == PadMode::Note && ! isDrum (t))
+            h.mode = "STEP REC  pas " + juce::String (stepCursor + 1) + "/" + juce::String (clipLength (t)) + "   (REST/TIE : avancer, SHIFT+REST/TIE : lier)";
+
+        for (int tt = 0; tt < kNumTracks; ++tt)
+        {
+            auto& ht = h.tracks[(size_t) tt];
+            if (isDrum (tt))
+            {
+                ht.sound = track (tt).kitName;
+                ht.category = "KIT";
+            }
+            else
+            {
+                ht.sound = track (tt).tone.name;
+                const int pi = findTonePreset (track (tt).tone.name);
+                ht.category = pi >= 0 ? juce::String (tonePresetCategory (pi)) : juce::String ("USER");
+                juce::String ptl = "  PTL ";
+                for (int p = 0; p < kNumPartials; ++p)
+                    ptl << (track (tt).tone.getP (p, PartialP::Switch) == 1 ? juce::String (p + 1) : juce::String ("-"));
+                ht.category << ptl;
+            }
+        }
+
+        auto& se = mainScreen.stepEdit;
         se.active = stepSel >= 0 && padMode == PadMode::Seq;
         if (se.active)
         {
@@ -1073,6 +1408,26 @@ namespace mcr7::ui
                 se.values[(size_t) i] = b.valid() ? b.format (b.get()) : "";
             }
         }
+        detailScreen.home = mainScreen.home;
+        detailScreen.stepEdit = mainScreen.stepEdit;
+    }
+
+    void MCR7Editor::refreshChips()
+    {
+        std::vector<Chip> chips;
+        if (menu && menu->title.startsWith ("TONE EDIT"))
+        {
+            auto& tn = track (selTrack()).tone;
+            for (int p = 0; p < kNumPartials; ++p)
+                chips.push_back ({ "PARTIAL " + juce::String (p + 1), p == selPartial, tn.getP (p, PartialP::Switch) == 1 });
+        }
+        else if (menu && menu->title.startsWith ("KIT EDIT"))
+        {
+            auto& in = track (selTrack()).insts[(size_t) selInst()];
+            for (int l = 0; l < kNumLayers; ++l)
+                chips.push_back ({ "WAVE " + juce::String (l + 1), l == selLayer, in.layers[(size_t) l].sample.load() != nullptr });
+        }
+        detailScreen.chips = chips;
     }
 
     // ===================================================================== menus
@@ -1086,21 +1441,25 @@ namespace mcr7::ui
         }
         menu = std::move (m);
         menuReopen = std::move (reopen);
-        display.menu = menu.get();
-        display.repaint();
+        mainScreen.menu = detailScreen.menu = menu.get();
+        refreshChips();
+        bindKnobs();
+        repaintScreens();
     }
 
     void MCR7Editor::closeMenu()
     {
         menu.reset();
         menuReopen = nullptr;
-        display.menu = nullptr;
-        display.repaint();
+        mainScreen.menu = detailScreen.menu = nullptr;
+        detailScreen.chips.clear();
+        bindKnobs();
+        repaintScreens();
     }
 
     void MCR7Editor::comingSoon (const juce::String& what, const juce::String& version)
     {
-        display.showPopup (what, "arrive en " + version, 1400);
+        popup (what, "arrive en " + version, 1400);
     }
 
     void MCR7Editor::openToneEdit()
@@ -1111,42 +1470,27 @@ namespace mcr7::ui
         m->title = "TONE EDIT  TRACK " + juce::String (t + 1);
 
         // reglages communs
-        for (auto* pg : { "SOUND", "STRUCT", "UNISON" })
-            m->tabs.push_back (pageFromDefs (pg, tone.common, toneDefs));
+        m->tabs.push_back (pageFromDefs ("SOUND", tone.common, toneDefs, "COMMON"));
+        m->tabs.push_back (pageFromDefs ("STRUCT", tone.common, toneDefs, "STRUCTURE"));
+        m->tabs.push_back (pageFromDefs ("UNISON", tone.common, toneDefs));
 
-        // pages d'un partial : la premiere ligne choisit le partial, les suivantes suivent ce choix
+        // pages d'un partial : le partial edite se choisit avec les cases PARTIAL 1-4 (ecran de detail)
+        // ou avec le premier reglage de chaque page
         auto partialPage = [this] (const juce::String& page)
         {
             MenuTab tab;
             tab.name = page;
-
-            MenuItem pick;
-            pick.label = "PARTIAL";
-            pick.value = [this]
-            {
-                auto& tn = track (selTrack()).tone;
-                juce::String txt = juce::String (selPartial + 1) + "   [";
-                for (int p = 0; p < kNumPartials; ++p)
-                    txt << (tn.getP (p, PartialP::Switch) == 1 ? juce::String (p + 1) : juce::String ("-"));
-                return txt + "]";
-            };
-            pick.change = [this] (int d) { selPartial = juce::jlimit (0, kNumPartials - 1, selPartial + d); };
-            tab.items.push_back (pick);
+            tab.items.push_back (pickerItem ("PARTIAL", 0, kNumPartials - 1,
+                                             [this] { return selPartial; },
+                                             [this] (int v) { selPartial = v; },
+                                             [] (int v) { return juce::String (v + 1); }));
 
             for (int i = 0; i < PartialP::Count; ++i)
             {
                 if (page != partialDefs[i].page) continue;
-                MenuItem it;
-                it.label = partialDefs[i].name;
-                it.value = [this, i] { return formatParam (partialDefs[i], track (selTrack()).tone.getP (selPartial, i)); };
-                it.change = [this, i] (int d)
-                {
-                    auto& tn = track (selTrack()).tone;
-                    tn.setP (selPartial, i, tn.getP (selPartial, i) + d);
-                };
-                const int range = partialDefs[i].max - partialDefs[i].min;
-                it.coarseStep = range > 300 ? 16 : (range > 60 ? 4 : 1);
-                tab.items.push_back (it);
+                tab.items.push_back (dynItem (partialDefs[i],
+                    [this, i] { return track (selTrack()).tone.getP (selPartial, i); },
+                    [this, i] (int v) { track (selTrack()).tone.setP (selPartial, i, v); }));
             }
 
             if (page == "OSC")
@@ -1167,7 +1511,7 @@ namespace mcr7::ui
                             tn.partials[(size_t) p].copyFrom (tn.partials[(size_t) selPartial]);
                             tn.setP (p, PartialP::Switch, sw);
                         }
-                    display.showPopup ("PARTIAL " + juce::String (selPartial + 1), "COPIE");
+                    popup ("PARTIAL " + juce::String (selPartial + 1), "COPIE");
                 }));
             }
             return tab;
@@ -1186,13 +1530,18 @@ namespace mcr7::ui
         lib.items.push_back (infoItem ("Son actuel", [this] { return track (selTrack()).tone.name; }));
         lib.items.push_back (actionItem ("SAVE TONE...", [this] { saveToneFile(); }));
         lib.items.push_back (actionItem ("LOAD TONE...", [this] { loadToneFile(); }));
+        lib.items.push_back (actionItem ("INIT TONE", [this]
+        {
+            track (selTrack()).tone.reset();
+            popup ("TONE", "INIT TONE");
+        }));
         for (int i = 0; i < numTonePresets(); ++i)
         {
             const juce::String label = juce::String (tonePresetCategory (i)).paddedRight (' ', 5) + " " + tonePresetName (i);
             lib.items.push_back (actionItem (label, [this, i]
             {
                 applyTonePreset (track (selTrack()).tone, i);
-                display.showPopup ("TONE", tonePresetName (i));
+                popup ("TONE", tonePresetName (i));
             }));
         }
         m->tabs.push_back (std::move (lib));
@@ -1208,22 +1557,17 @@ namespace mcr7::ui
 
         auto instPicker = [this]
         {
-            MenuItem pick;
-            pick.label = "INST";
-            pick.value = [this]
-            {
-                auto* s = track (selTrack()).insts[(size_t) selInst()].firstSample();
-                return two (selInst() + 1) + "  " + (s != nullptr ? s->name : juce::String ("(vide)"));
-            };
-            pick.change = [this] (int d)
-            {
-                engine.selectedInst[(size_t) selTrack()].store (juce::jlimit (0, kDrumInsts - 1, selInst() + d));
-                bindKnobs();
-            };
-            return pick;
+            return pickerItem ("INST", 0, kDrumInsts - 1,
+                               [this] { return selInst(); },
+                               [this] (int v) { engine.selectedInst[(size_t) selTrack()].store (v); },
+                               [this] (int v)
+                               {
+                                   auto* s = track (selTrack()).insts[(size_t) v].firstSample();
+                                   return two (v + 1) + " " + (s != nullptr ? s->name : juce::String ("(vide)"));
+                               });
         };
 
-        // pages de l'instrument choisi (relues a chaque affichage)
+        // pages de l'instrument choisi
         auto instPage = [this, instPicker] (const juce::String& page)
         {
             MenuTab tab;
@@ -1232,55 +1576,36 @@ namespace mcr7::ui
             for (int i = 0; i < DrumP::Count; ++i)
             {
                 if (page != drumDefs[i].page) continue;
-                MenuItem it;
-                it.label = drumDefs[i].name;
-                it.value = [this, i] { return formatParam (drumDefs[i], track (selTrack()).insts[(size_t) selInst()].p.get (i)); };
-                it.change = [this, i] (int d)
-                {
-                    auto& p = track (selTrack()).insts[(size_t) selInst()].p;
-                    p.set (drumDefs, i, p.get (i) + d);
-                };
-                it.coarseStep = (drumDefs[i].max - drumDefs[i].min) > 300 ? 16 : 1;
-                tab.items.push_back (it);
+                tab.items.push_back (dynItem (drumDefs[i],
+                    [this, i] { return track (selTrack()).insts[(size_t) selInst()].p.get (i); },
+                    [this, i] (int v) { track (selTrack()).insts[(size_t) selInst()].p.set (drumDefs, i, v); }));
             }
             return tab;
         };
 
         m->tabs.push_back (instPage ("INST"));
 
-        // couches (WMT 1-3)
+        // couches (WAVE 1-3)
         MenuTab wave;
         wave.name = "WAVE";
         wave.items.push_back (instPicker());
-        MenuItem lpick;
-        lpick.label = "WAVE (couche)";
-        lpick.value = [this] { return juce::String (selLayer + 1) + " / 3"; };
-        lpick.change = [this] (int d) { selLayer = juce::jlimit (0, kNumLayers - 1, selLayer + d); };
-        wave.items.push_back (lpick);
+        wave.items.push_back (pickerItem ("WAVE", 0, kNumLayers - 1, [this] { return selLayer; }, [this] (int v) { selLayer = v; },
+                                          [] (int v) { return juce::String (v + 1) + " / 3"; }));
         wave.items.push_back (infoItem ("Sample", [this]
         {
             auto* s = track (selTrack()).insts[(size_t) selInst()].layers[(size_t) selLayer].sample.load();
             return s != nullptr ? s->name : juce::String ("(vide)");
         }));
         wave.items.push_back (actionItem ("LOAD SAMPLE...", [this] { chooseSample (selTrack(), selInst(), selLayer); }));
+        for (int i = 0; i < LayerP::Count; ++i)
+            wave.items.push_back (dynItem (layerDefs[i],
+                [this, i] { return track (selTrack()).insts[(size_t) selInst()].layers[(size_t) selLayer].p.get (i); },
+                [this, i] (int v) { track (selTrack()).insts[(size_t) selInst()].layers[(size_t) selLayer].p.set (layerDefs, i, v); }));
         wave.items.push_back (actionItem ("CLEAR SAMPLE", [this]
         {
             project.clearDrumSample (selTrack(), selInst(), selLayer);
-            display.showPopup ("WAVE " + juce::String (selLayer + 1), "VIDE");
+            popup ("WAVE " + juce::String (selLayer + 1), "VIDE");
         }));
-        for (int i = 0; i < LayerP::Count; ++i)
-        {
-            MenuItem it;
-            it.label = layerDefs[i].name;
-            it.value = [this, i] { return formatParam (layerDefs[i], track (selTrack()).insts[(size_t) selInst()].layers[(size_t) selLayer].p.get (i)); };
-            it.change = [this, i] (int d)
-            {
-                auto& p = track (selTrack()).insts[(size_t) selInst()].layers[(size_t) selLayer].p;
-                p.set (layerDefs, i, p.get (i) + d);
-            };
-            it.coarseStep = (layerDefs[i].max - layerDefs[i].min) > 300 ? 16 : 1;
-            wave.items.push_back (it);
-        }
         m->tabs.push_back (std::move (wave));
 
         for (auto* pg : { "PENV", "FILTER", "FENV", "AENV" })
@@ -1292,28 +1617,30 @@ namespace mcr7::ui
         kit.items.push_back (infoItem ("Kit", [this] { return track (selTrack()).kitName; }));
         kit.items.push_back (actionItem ("SAVE KIT...", [this] { saveKitFile(); }));
         kit.items.push_back (actionItem ("LOAD KIT...", [this] { loadKitFile(); }));
-        kit.items.push_back (actionItem ("KIT ANKS (sons de synthese)", [this, t]
-        {
-            project.loadDefaultKit (t);
-            display.showPopup ("KIT", "KIT ANKS");
-        }));
+        for (int i = 0; i < numKitPresets(); ++i)
+            kit.items.push_back (actionItem (juce::String ("KIT  ") + kitPresetName (i), [this, t, i]
+            {
+                applyKitPreset (project, t, i);
+                popup ("KIT", kitPresetName (i));
+            }));
         kit.items.push_back (actionItem ("VIDER LE KIT", [this, t]
         {
             for (int i = 0; i < kDrumInsts; ++i) project.clearDrumSample (t, i);
-            display.showPopup ("KIT", "VIDE");
+            popup ("KIT", "VIDE");
         }));
         kit.items.push_back (actionItem ("COPIER L'INST VERS TOUS LES PADS", [this, t]
         {
             const auto& src = track (t).insts[(size_t) selInst()].p;
             for (int i = 0; i < kDrumInsts; ++i)
                 if (i != selInst()) track (t).insts[(size_t) i].p.copyFrom (src);
-            display.showPopup ("KIT", "REGLAGES COPIES");
+            popup ("KIT", "REGLAGES COPIES");
         }));
-        kit.items.push_back (infoItem ("Astuce", [] { return juce::String ("glisse un WAV sur un pad"); }));
         m->tabs.push_back (std::move (kit));
 
         openMenu (std::move (m), [this] { if (isDrum (selTrack())) openKitEdit(); else openToneEdit(); });
     }
+
+
 
     void MCR7Editor::openTrackSetting (int t)
     {
@@ -1363,7 +1690,7 @@ namespace mcr7::ui
         {
             auto& cl = track (t).clips[(size_t) c];
             const int L = cl.settings.get (ClipP::StepLen);
-            if (L * 2 > kMaxSteps) { display.showPopup ("CLIP", "128 PAS MAXIMUM"); return; }
+            if (L * 2 > kMaxSteps) { popup ("CLIP", "128 PAS MAXIMUM"); return; }
             for (int s = 0; s < L; ++s)
             {
                 for (int n = 0; n < kNotesPerStep; ++n)
@@ -1381,12 +1708,12 @@ namespace mcr7::ui
                 }
             }
             cl.settings.set (clipDefs, ClipP::StepLen, L * 2);
-            display.showPopup ("STEP LENGTH", juce::String (L * 2));
+            popup ("STEP LENGTH", juce::String (L * 2));
         }));
         tools.items.push_back (actionItem ("EFFACER LE CLIP", [this, t, c]
         {
             track (t).clips[(size_t) c].clear();
-            display.showPopup ("CLEAR", "CLIP " + two (c + 1));
+            popup ("CLEAR", "CLIP " + two (c + 1));
         }));
         m->tabs.push_back (std::move (tools));
 
@@ -1399,42 +1726,32 @@ namespace mcr7::ui
         tab.name = "MFX";
 
         if (global)
-        {
-            MenuItem sw;
-            sw.label = "MULTI FX";
-            sw.value = [this] { return juce::String (project.globalMfxOn.load() ? "ON" : "OFF"); };
-            sw.change = [this] (int d) { project.globalMfxOn.store (d > 0); };
-            tab.items.push_back (sw);
-        }
+            tab.items.push_back (pickerItem ("MULTI FX", 0, 1,
+                                             [this] { return project.globalMfxOn.load() ? 1 : 0; },
+                                             [this] (int v) { project.globalMfxOn.store (v == 1); },
+                                             [] (int v) { return juce::String (v == 1 ? "ON" : "OFF"); }));
 
-        MenuItem type;
-        type.label = "MFX Type";
-        type.value = [slot] { return juce::String (Mfx::info (slot().type.load()).name); };
-        type.change = [this, slot] (int d)
-        {
-            auto& s = slot();
-            Mfx::setType (s, juce::jlimit (0, Mfx::NumTypes - 1, s.type.load() + d));
-            pendingReopen = true;   // les parametres changent avec le type
-        };
-        tab.items.push_back (type);
+        tab.items.push_back (pickerItem ("MFX Type", 0, Mfx::NumTypes - 1,
+                                         [slot] { return slot().type.load(); },
+                                         [this, slot] (int v)
+                                         {
+                                             if (v == slot().type.load()) return;
+                                             Mfx::setType (slot(), v);
+                                             pendingReopen = true;   // les reglages changent avec le type
+                                         },
+                                         [] (int v) { return juce::String (Mfx::info (v).name); }));
 
-        const int t = slot().type.load();
-        const auto& ti = Mfx::info (t);
+        const auto& ti = Mfx::info (slot().type.load());
         for (int i = 0; i < ti.numParams; ++i)
         {
-            MenuItem it;
             juce::String label = ti.params[i].name;
-            if (i == ti.prm) label << "  [PRM]";
-            if (i == ti.depth) label << "  [DPT]";
-            it.label = label;
-            it.value = [slot, i] { auto& s = slot(); return formatParam (Mfx::info (s.type.load()).params[i], s.get (i)); };
-            it.change = [slot, i] (int d) { auto& s = slot(); Mfx::setParam (s, i, s.get (i) + d); };
-            const int range = ti.params[i].max - ti.params[i].min;
-            it.coarseStep = range > 300 ? 16 : (range > 60 ? 4 : 1);
-            tab.items.push_back (it);
+            if (i == ti.prm) label << " [PRM]";
+            if (i == ti.depth) label << " [DPT]";
+            tab.items.push_back (dynItem (ti.params[i],
+                                          [slot, i] { return slot().get (i); },
+                                          [slot, i] (int v) { Mfx::setParam (slot(), i, v); },
+                                          label));
         }
-        if (! global)
-            tab.items.push_back (infoItem ("C1 / C2 (FX)", [] { return juce::String ("PRM / DEPTH"); }));
         return tab;
     }
 
@@ -1469,7 +1786,7 @@ namespace mcr7::ui
         main.items.push_back (actionItem ("CLEAR (effacer MOTION du clip)", [this, t, c]
         {
             for (auto& l : track (t).clips[(size_t) c].motion) l.clear();
-            display.showPopup ("MOTION", "EFFACE");
+            popup ("MOTION", "EFFACE");
         }));
         m->tabs.push_back (std::move (main));
 
@@ -1520,7 +1837,7 @@ namespace mcr7::ui
         const auto& b = knobBindings[(size_t) dsgDest];
         if (! b.valid() || b.motionKind == Motion::None)
         {
-            display.showPopup ("MOTION", "BOUTON NON ENREGISTRABLE");
+            popup ("MOTION", "BOUTON NON ENREGISTRABLE");
             return;
         }
         const int t = selTrack();
@@ -1528,7 +1845,7 @@ namespace mcr7::ui
         auto* lane = clip.findOrCreateLane (b.motionKind, b.motionParam, b.motionUsesInst ? selInst() : 0);
         if (lane == nullptr)
         {
-            display.showPopup ("MOTION", "8 LIGNES MAXIMUM");
+            popup ("MOTION", "8 LIGNES MAXIMUM");
             return;
         }
 
@@ -1553,7 +1870,7 @@ namespace mcr7::ui
             lane->v[(size_t) s].store ((int16_t) std::lround (lo + (hi - lo) * w));
         }
         clip.settings.set (clipDefs, ClipP::Motion, 1);
-        display.showPopup ("MOTION DESIGNER", b.name + " : " + juce::String (L) + " PAS");
+        popup ("MOTION DESIGNER", b.name + " : " + juce::String (L) + " PAS");
     }
 
     void MCR7Editor::openProjectMenu()
@@ -1570,7 +1887,7 @@ namespace mcr7::ui
             UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
             project.reset();
             ++proc.projectGeneration;
-            display.showPopup ("PROJECT", "NOUVEAU");
+            popup ("PROJECT", "NOUVEAU");
         }));
         main.items.push_back (paramItem (project.global, globalDefs, GlobalP::ProjLevel));
         m->tabs.push_back (std::move (main));
@@ -1631,7 +1948,7 @@ namespace mcr7::ui
             copyClip = track (copyTrack).currentClip.load();
             closeMenu();
             setPadMode (PadMode::Clip);
-            display.showPopup ("COPY", "Choisis le pad de destination", 1500);
+            popup ("COPY", "Choisis le pad de destination", 1500);
         }));
         m->tabs.push_back (std::move (tab));
         openMenu (std::move (m), nullptr);
@@ -1646,7 +1963,7 @@ namespace mcr7::ui
         tab.items.push_back (actionItem ("ALL NOTES OFF (panique)", [this]
         {
             UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
-            display.showPopup ("SYSTEM", "ALL NOTES OFF");
+            popup ("SYSTEM", "ALL NOTES OFF");
         }));
         tab.items.push_back (infoItem ("MIDI", [] { return juce::String ("vers la piste choisie"); }));
         tab.items.push_back (infoItem ("MIDI DRUM", [] { return juce::String ("C1 (36) = pad 1"); }));
@@ -1675,10 +1992,10 @@ namespace mcr7::ui
             if (! f.existsAsFile()) return;
             juce::String err;
             if (project.loadDrumSample (t, inst, f, err, layer))
-                display.showPopup ("INST " + two (inst + 1) + " WAVE " + juce::String (layer + 1),
+                popup ("INST " + two (inst + 1) + " WAVE " + juce::String (layer + 1),
                                    f.getFileNameWithoutExtension().toUpperCase().substring (0, 12));
             else
-                display.showPopup ("ERREUR", err, 1600);
+                popup ("ERREUR", err, 1600);
         });
     }
 
@@ -1694,9 +2011,9 @@ namespace mcr7::ui
             if (! f.existsAsFile()) return;
             juce::String err;
             if (project.loadPcmSample (t, partial, f, err))
-                display.showPopup ("PARTIAL " + juce::String (partial + 1) + " PCM", f.getFileNameWithoutExtension().toUpperCase().substring (0, 12));
+                popup ("PARTIAL " + juce::String (partial + 1) + " PCM", f.getFileNameWithoutExtension().toUpperCase().substring (0, 12));
             else
-                display.showPopup ("ERREUR", err, 1600);
+                popup ("ERREUR", err, 1600);
         });
     }
 
@@ -1714,7 +2031,7 @@ namespace mcr7::ui
             if (f == juce::File()) return;
             f = f.withFileExtension ("mcr7tone");
             track (t).tone.name = f.getFileNameWithoutExtension().toUpperCase().substring (0, 16);
-            display.showPopup ("SAVE TONE", project.saveTone (t, f) ? "ENREGISTRE" : "ECHEC", 1300);
+            popup ("SAVE TONE", project.saveTone (t, f) ? "ENREGISTRE" : "ECHEC", 1300);
         });
     }
 
@@ -1727,7 +2044,7 @@ namespace mcr7::ui
         {
             const auto f = fc.getResult();
             if (! f.existsAsFile()) return;
-            display.showPopup ("LOAD TONE", project.loadTone (t, f) ? track (t).tone.name : "FICHIER ILLISIBLE", 1300);
+            popup ("LOAD TONE", project.loadTone (t, f) ? track (t).tone.name : "FICHIER ILLISIBLE", 1300);
         });
     }
 
@@ -1745,7 +2062,7 @@ namespace mcr7::ui
             if (f == juce::File()) return;
             f = f.withFileExtension ("mcr7kit");
             track (t).kitName = f.getFileNameWithoutExtension().toUpperCase().substring (0, 16);
-            display.showPopup ("SAVE KIT", project.saveKit (t, f) ? "ENREGISTRE" : "ECHEC", 1300);
+            popup ("SAVE KIT", project.saveKit (t, f) ? "ENREGISTRE" : "ECHEC", 1300);
         });
     }
 
@@ -1759,7 +2076,7 @@ namespace mcr7::ui
             const auto f = fc.getResult();
             if (! f.existsAsFile()) return;
             UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
-            display.showPopup ("LOAD KIT", project.loadKit (t, f) ? track (t).kitName : "FICHIER ILLISIBLE", 1300);
+            popup ("LOAD KIT", project.loadKit (t, f) ? track (t).kitName : "FICHIER ILLISIBLE", 1300);
         });
     }
 
@@ -1777,7 +2094,7 @@ namespace mcr7::ui
             auto f = fc.getResult();
             if (f == juce::File()) return;
             f = f.withFileExtension ("mcr7");
-            display.showPopup ("WRITE", project.saveToFile (f) ? "ENREGISTRE" : "ECHEC", 1300);
+            popup ("WRITE", project.saveToFile (f) ? "ENREGISTRE" : "ECHEC", 1300);
         });
     }
 
@@ -1799,10 +2116,10 @@ namespace mcr7::ui
         if (project.loadFromFile (f))
         {
             ++proc.projectGeneration;
-            display.showPopup ("LOAD", project.name, 1300);
+            popup ("LOAD", project.name, 1300);
         }
         else
-            display.showPopup ("LOAD", "FICHIER ILLISIBLE", 1500);
+            popup ("LOAD", "FICHIER ILLISIBLE", 1500);
     }
 
     void MCR7Editor::renameProject()
@@ -1849,12 +2166,12 @@ namespace mcr7::ui
 
         if (first.hasFileExtension ("mcr7tone"))
         {
-            display.showPopup ("LOAD TONE", project.loadTone (t, first) ? track (t).tone.name : "ECHEC", 1300);
+            popup ("LOAD TONE", project.loadTone (t, first) ? track (t).tone.name : "ECHEC", 1300);
             return;
         }
         if (first.hasFileExtension ("mcr7kit"))
         {
-            display.showPopup ("LOAD KIT", project.loadKit (t, first) ? track (t).kitName : "ECHEC", 1300);
+            popup ("LOAD KIT", project.loadKit (t, first) ? track (t).kitName : "ECHEC", 1300);
             return;
         }
 
@@ -1863,9 +2180,9 @@ namespace mcr7::ui
             // piste TONE : le sample devient l'oscillateur PCM du partial choisi
             juce::String err;
             if (project.loadPcmSample (t, selPartial, first, err))
-                display.showPopup ("PARTIAL " + juce::String (selPartial + 1) + " PCM", first.getFileNameWithoutExtension().toUpperCase().substring (0, 12), 1300);
+                popup ("PARTIAL " + juce::String (selPartial + 1) + " PCM", first.getFileNameWithoutExtension().toUpperCase().substring (0, 12), 1300);
             else
-                display.showPopup ("ERREUR", err, 1500);
+                popup ("ERREUR", err, 1500);
             return;
         }
 
@@ -1884,6 +2201,6 @@ namespace mcr7::ui
         }
         engine.selectedInst[(size_t) t].store (target);
         bindKnobs();
-        display.showPopup ("INST " + two (target + 1), juce::String (loaded) + " sample(s) charge(s)", 1300);
+        popup ("INST " + two (target + 1), juce::String (loaded) + " sample(s) charge(s)", 1300);
     }
 }

@@ -2,6 +2,11 @@
 
 namespace mcr7::ui
 {
+    // ecran principal : LCD vert-jaune retroeclaire (comme la machine) ; ecran de detail : sombre
+    juce::Colour Display::bg() const  { return mode == Mode::Main ? juce::Colour (0xffb9cf6a) : Colours::screenBg; }
+    juce::Colour Display::ink() const { return mode == Mode::Main ? juce::Colour (0xff1c2410) : Colours::screenText; }
+    juce::Colour Display::dim() const { return mode == Mode::Main ? juce::Colour (0xff55663a) : Colours::screenDim; }
+
     void Display::showPopup (const juce::String& title, const juce::String& value, int ms)
     {
         popupTitle = title;
@@ -13,271 +18,298 @@ namespace mcr7::ui
     void Display::paint (juce::Graphics& g)
     {
         auto r = getLocalBounds();
-
-        // cadre de l'ecran
         g.setColour (Colours::panelEdge);
-        g.fillRoundedRectangle (r.toFloat(), 6.0f);
-        auto screen = r.reduced (5);
-        g.setColour (Colours::screenBg);
+        g.fillRoundedRectangle (r.toFloat(), 5.0f);
+        auto screen = r.reduced (mode == Mode::Main ? 6 : 5);
+        g.setColour (bg());
         g.fillRect (screen);
 
-        auto inner = screen.reduced (8, 6);
-        if (menu != nullptr)          paintMenu (g, inner);
-        else if (stepEdit.active)     paintStepEdit (g, inner);
-        else                          paintHome (g, inner);
-
-        // fenetre surgissante (valeur d'un bouton, message)
-        if (juce::Time::getMillisecondCounter() < popupUntil)
+        if (mode == Mode::Main)
         {
-            auto box = screen.withSizeKeepingCentre (juce::jmin (screen.getWidth() - 30, 300), 74);
-            g.setColour (Colours::screenBg);
-            g.fillRect (box);
-            g.setColour (Colours::screenText);
-            g.drawRect (box, 2);
-            auto b = box.reduced (10, 6);
-            g.setFont (screenFont (13.0f));
-            g.drawText (popupTitle, b.removeFromTop (22), juce::Justification::centred);
-            g.setFont (screenFont (22.0f, true));
-            g.drawFittedText (popupValue, b, juce::Justification::centred, 1);
+            // leger degrade de retroeclairage
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.18f), (float) screen.getX(), (float) screen.getY(),
+                                                     juce::Colours::transparentWhite, (float) screen.getX(), (float) screen.getBottom(), false));
+            g.fillRect (screen);
+        }
+
+        auto inner = screen.reduced (10, 6);
+        tabAreas.clear(); rowAreas.clear(); chipAreas.clear();
+
+        if (mode == Mode::Main)
+        {
+            if (menu != nullptr)       paintMainMenu (g, inner);
+            else if (stepEdit.active)  paintMainStepEdit (g, inner);
+            else                       paintMainHome (g, inner);
+
+            if (juce::Time::getMillisecondCounter() < popupUntil)
+            {
+                auto box = screen.reduced (14, 10);
+                g.setColour (bg());
+                g.fillRect (box);
+                g.setColour (ink());
+                g.drawRect (box, 2);
+                auto b = box.reduced (10, 6);
+                g.setFont (screenFont (14.0f, true));
+                g.drawText (popupTitle, b.removeFromTop (22), juce::Justification::centred);
+                g.setFont (screenFont (28.0f, true));
+                g.drawFittedText (popupValue, b, juce::Justification::centred, 1);
+            }
+        }
+        else
+        {
+            if (menu != nullptr) paintDetailMenu (g, inner);
+            else                 paintDetailHome (g, inner);
         }
     }
 
-    void Display::paintHome (juce::Graphics& g, juce::Rectangle<int> r)
+    // ================================================================== ecran principal
+    void Display::paintCells (juce::Graphics& g, juce::Rectangle<int> area, const std::array<juce::String, 4>& names,
+                              const std::array<juce::String, 4>& values, int selected)
     {
-        const auto txt = Colours::screenText, dim = Colours::screenDim;
+        const int w = area.getWidth() / 4;
+        for (int i = 0; i < 4; ++i)
+        {
+            auto c = area.removeFromLeft (w).reduced (3, 0);
+            if (i == selected)
+            {
+                g.setColour (ink());
+                g.fillRect (c);
+            }
+            else
+            {
+                g.setColour (dim());
+                g.drawRect (c);
+            }
+            g.setColour (i == selected ? bg() : dim());
+            g.setFont (screenFont (12.0f, true));
+            g.drawFittedText (names[(size_t) i], c.removeFromTop (20).reduced (3, 0), juce::Justification::centred, 1);
+            g.setColour (i == selected ? bg() : ink());
+            g.setFont (screenFont (18.0f, true));
+            g.drawFittedText (values[(size_t) i], c.reduced (3, 0), juce::Justification::centred, 1);
+        }
+    }
 
-        // ligne du haut : projet, tempo
-        auto top = r.removeFromTop (18);
-        g.setColour (txt);
+    void Display::paintMainHome (juce::Graphics& g, juce::Rectangle<int> r)
+    {
+        int sel = 0;
+        for (int t = 0; t < kNumTracks; ++t) if (home.tracks[(size_t) t].selected) sel = t;
+        const auto& tr = home.tracks[(size_t) sel];
+
+        auto top = r.removeFromTop (20);
+        g.setColour (ink());
         g.setFont (screenFont (14.0f, true));
+        g.drawText ("TR" + juce::String (sel + 1) + " " + tr.type + "  " + tr.clip, top, juce::Justification::centredLeft);
+        g.setFont (screenFont (13.0f));
+        g.drawText (juce::String (home.rec ? "REC " : "") + home.tempo, top, juce::Justification::centredRight);
+
+        // nom du son en grand (VALUE le change)
+        auto mid = r.removeFromTop (r.getHeight() - 52);
+        g.setColour (dim());
+        g.setFont (screenFont (12.0f));
+        g.drawText (tr.category, mid.removeFromTop (16), juce::Justification::centredLeft);
+        g.setColour (ink());
+        g.setFont (screenFont (30.0f, true));
+        g.drawFittedText (tr.sound, mid, juce::Justification::centredLeft, 1);
+
+        auto knobs = r.removeFromBottom (48);
+        paintCells (g, knobs, home.knobNames, home.knobValues, -1);
+    }
+
+    void Display::paintMainMenu (juce::Graphics& g, juce::Rectangle<int> r)
+    {
+        auto& m = *menu;
+        auto top = r.removeFromTop (20);
+        g.setColour (ink());
+        g.setFont (screenFont (14.0f, true));
+        g.drawText (m.title, top, juce::Justification::centredLeft);
+
+        auto sec = r.removeFromTop (24);
+        g.setFont (screenFont (16.0f, true));
+        g.drawText ("< " + m.current().name + " >", sec, juce::Justification::centredLeft);
+        g.setFont (screenFont (13.0f));
+        g.drawText ("PAGE " + juce::String (m.page() + 1) + "/" + juce::String (m.numPages()), sec, juce::Justification::centredRight);
+
+        std::array<juce::String, 4> names, values;
+        int selected = -1;
+        for (int i = 0; i < 4; ++i)
+            if (auto* it = m.onPage (i))
+            {
+                names[(size_t) i] = it->label;
+                values[(size_t) i] = it->value ? it->value() : juce::String ("[ENTER]");
+                if (m.pageFirst() + i == m.row) selected = i;
+            }
+        paintCells (g, r.reduced (0, 4), names, values, selected);
+    }
+
+    void Display::paintMainStepEdit (juce::Graphics& g, juce::Rectangle<int> r)
+    {
+        g.setColour (ink());
+        g.setFont (screenFont (15.0f, true));
+        g.drawText (stepEdit.title, r.removeFromTop (26), juce::Justification::centredLeft);
+        paintCells (g, r.reduced (0, 6), stepEdit.names, stepEdit.values, -1);
+    }
+
+    // ================================================================== ecran de detail
+    void Display::paintDetailHome (juce::Graphics& g, juce::Rectangle<int> r)
+    {
+        const auto txt = ink(), dm = dim();
+
+        auto top = r.removeFromTop (20);
+        g.setColour (txt);
+        g.setFont (screenFont (15.0f, true));
         g.drawText (home.project, top, juce::Justification::centredLeft);
         g.setFont (screenFont (13.0f));
-        g.drawText (home.tempo, top, juce::Justification::centredRight);
-
-        auto status = r.removeFromTop (16);
-        g.setColour (dim);
-        g.setFont (screenFont (12.0f));
-        g.drawText (home.position, status, juce::Justification::centredLeft);
-        g.setColour (home.rec ? Colours::warn : dim);
-        g.drawText (juce::String (home.rec ? "REC " : "") + (home.playing ? "PLAY" : "STOP"), status, juce::Justification::centredRight);
-
-        r.removeFromTop (4);
-        g.setColour (dim);
-        g.drawHorizontalLine (r.getY(), (float) r.getX(), (float) r.getRight());
-        r.removeFromTop (4);
+        g.drawText (home.position + "   " + home.tempo + "   " + (home.playing ? "PLAY" : "STOP"), top, juce::Justification::centredRight);
+        r.removeFromTop (6);
 
         // pistes
-        auto tracksArea = r.removeFromTop (70);
+        auto tracksArea = r.removeFromTop (r.getHeight() - 30);
         const int w = tracksArea.getWidth() / kNumTracks;
         for (int t = 0; t < kNumTracks; ++t)
         {
-            auto col = tracksArea.removeFromLeft (w).reduced (2, 0);
+            auto col = tracksArea.removeFromLeft (w).reduced (4, 0);
             const auto& tr = home.tracks[(size_t) t];
+            g.setColour (tr.selected ? Colours::track (t) : dm.withAlpha (0.6f));
+            g.drawRoundedRectangle (col.toFloat(), 5.0f, tr.selected ? 2.0f : 1.0f);
 
-            if (tr.selected)
-            {
-                g.setColour (txt);
-                g.fillRect (col.withHeight (16));
-                g.setColour (Colours::screenBg);
-            }
-            else
-                g.setColour (txt);
-
-            g.setFont (screenFont (12.0f, true));
-            g.drawText ("TR" + juce::String (t + 1) + " " + tr.type, col.withHeight (16), juce::Justification::centred);
-
-            g.setColour (tr.running ? txt : dim);
+            auto c = col.reduced (8, 6);
+            g.setColour (Colours::track (t));
             g.setFont (screenFont (13.0f, true));
-            g.drawText (tr.clip, col.withTrimmedTop (18).withHeight (18), juce::Justification::centred);
-
-            g.setColour (dim);
-            g.setFont (screenFont (11.0f));
-            g.drawFittedText (tr.sound, col.withTrimmedTop (36).withHeight (16), juce::Justification::centred, 1);
-
-            // vu-metre
-            auto m = col.withTrimmedTop (56).withHeight (6).reduced (4, 0);
-            g.setColour (dim.withAlpha (0.4f));
-            g.fillRect (m);
+            g.drawText ("TRACK " + juce::String (t + 1) + "  " + tr.type, c.removeFromTop (18), juce::Justification::centredLeft);
             g.setColour (txt);
+            g.setFont (screenFont (17.0f, true));
+            g.drawFittedText (tr.sound, c.removeFromTop (24), juce::Justification::centredLeft, 1);
+            g.setColour (dm);
+            g.setFont (screenFont (12.0f));
+            g.drawText (tr.category, c.removeFromTop (16), juce::Justification::centredLeft);
+            g.setColour (tr.running ? txt : dm);
+            g.setFont (screenFont (13.0f, true));
+            g.drawText (tr.clip, c.removeFromTop (18), juce::Justification::centredLeft);
+
+            auto m = c.removeFromBottom (6);
+            g.setColour (dm.withAlpha (0.3f));
+            g.fillRect (m);
+            g.setColour (Colours::track (t));
             g.fillRect (m.withWidth ((int) ((float) m.getWidth() * juce::jlimit (0.0f, 1.0f, tr.meter * 1.6f))));
         }
 
-        // mode des pads
-        auto modeLine = r.removeFromTop (18);
+        r.removeFromTop (6);
         g.setColour (txt);
-        g.setFont (screenFont (12.0f));
-        g.drawText (home.mode, modeLine, juce::Justification::centredLeft);
-        g.setColour (dim);
-        g.drawText (home.bank, modeLine, juce::Justification::centredRight);
-
-        // C1-C4
-        auto knobs = r.removeFromBottom (34);
-        const int kw = knobs.getWidth() / 4;
-        for (int i = 0; i < 4; ++i)
-        {
-            auto k = knobs.removeFromLeft (kw).reduced (2, 0);
-            g.setColour (dim);
-            g.drawRect (k);
-            g.setFont (screenFont (10.5f));
-            g.drawText (home.knobNames[(size_t) i], k.removeFromTop (15), juce::Justification::centred);
-            g.setColour (txt);
-            g.setFont (screenFont (12.5f, true));
-            g.drawText (home.knobValues[(size_t) i], k, juce::Justification::centred);
-        }
+        g.setFont (screenFont (13.0f));
+        g.drawText (home.mode, r, juce::Justification::centredLeft);
+        g.setColour (dm);
+        juce::String knobs = home.bank + " :";
+        for (int i = 0; i < 4; ++i) knobs << "  C" << (i + 1) << " " << home.knobNames[(size_t) i] << " " << home.knobValues[(size_t) i];
+        g.drawText (knobs, r, juce::Justification::centredRight);
     }
 
-    void Display::paintStepEdit (juce::Graphics& g, juce::Rectangle<int> r)
+    void Display::paintDetailMenu (juce::Graphics& g, juce::Rectangle<int> r)
     {
-        g.setColour (Colours::screenText);
-        g.setFont (screenFont (15.0f, true));
-        g.drawText (stepEdit.title, r.removeFromTop (24), juce::Justification::centredLeft);
-        g.setColour (Colours::screenDim);
-        g.setFont (screenFont (11.5f));
-        g.drawText ("C1-C4 : modifier   EXIT : sortir", r.removeFromBottom (16), juce::Justification::centredLeft);
-
-        auto fields = r.reduced (0, 10);
-        const int w = fields.getWidth() / 4;
-        for (int i = 0; i < 4; ++i)
-        {
-            auto f = fields.removeFromLeft (w).reduced (3, 0);
-            g.setColour (Colours::screenDim);
-            g.drawRect (f);
-            g.setFont (screenFont (12.0f));
-            g.drawText (stepEdit.names[(size_t) i], f.removeFromTop (22), juce::Justification::centred);
-            g.setColour (Colours::screenText);
-            g.setFont (screenFont (20.0f, true));
-            g.drawFittedText (stepEdit.values[(size_t) i], f, juce::Justification::centred, 1);
-        }
-    }
-
-    void Display::paintMenu (juce::Graphics& g, juce::Rectangle<int> r)
-    {
-        const auto txt = Colours::screenText, dim = Colours::screenDim;
         auto& m = *menu;
+        const auto txt = ink(), dm = dim();
 
+        auto top = r.removeFromTop (20);
         g.setColour (txt);
-        g.setFont (screenFont (13.0f, true));
-        g.drawText (m.title, r.removeFromTop (18), juce::Justification::centredLeft);
-
-        // onglets (la barre defile pour garder l'onglet choisi visible)
-        tabAreas.clear();
-        if (m.tabs.size() > 1)
-        {
-            auto tabs = r.removeFromTop (18);
-            g.setFont (screenFont (11.0f, true));
-            const int nTabs = (int) m.tabs.size();
-            auto tabW = [&] (int i) { return juce::jmax (34, (int) (m.tabs[(size_t) i].name.length() * 7.2f) + 10); };
-
-            if (m.tab < tabStart) tabStart = m.tab;
-            auto fits = [&] (int from)
-            {
-                int w = from > 0 ? 12 : 0;
-                for (int i = from; i <= m.tab; ++i) w += tabW (i) + 2;
-                return w <= tabs.getWidth() - 12;
-            };
-            while (tabStart < m.tab && ! fits (tabStart)) ++tabStart;
-            tabStart = juce::jlimit (0, nTabs - 1, tabStart);
-
-            tabAreas.assign ((size_t) nTabs, {});
-            int x = tabs.getX();
-            if (tabStart > 0)
-            {
-                g.setColour (dim);
-                g.drawText ("<", x, tabs.getY(), 10, tabs.getHeight(), juce::Justification::centred);
-                x += 12;
-            }
-            for (int i = tabStart; i < nTabs; ++i)
-            {
-                const int tw = tabW (i);
-                if (x + tw > tabs.getRight() - 12 && i > m.tab)
-                {
-                    g.setColour (dim);
-                    g.drawText (">", tabs.getRight() - 10, tabs.getY(), 10, tabs.getHeight(), juce::Justification::centred);
-                    break;
-                }
-                juce::Rectangle<int> tr (x, tabs.getY(), tw, tabs.getHeight());
-                if (i == m.tab)
-                {
-                    g.setColour (txt);
-                    g.fillRect (tr);
-                    g.setColour (Colours::screenBg);
-                }
-                else
-                    g.setColour (dim);
-                g.drawText (m.tabs[(size_t) i].name, tr, juce::Justification::centred);
-                tabAreas[(size_t) i] = tr;
-                x += tw + 2;
-            }
-        }
+        g.setFont (screenFont (15.0f, true));
+        g.drawText (m.title, top, juce::Justification::centredLeft);
+        g.setColour (dm);
+        g.setFont (screenFont (12.0f));
+        g.drawText ("< > page   SHIFT + < > section   VALUE regle   clic VALUE = ENTER   EXIT ferme", top, juce::Justification::centredRight);
         r.removeFromTop (4);
 
-        // liste
-        rowAreas.clear();
-        auto& items = m.current().items;
-        const int n = (int) items.size();
-        m.row = juce::jlimit (0, juce::jmax (0, n - 1), m.row);
-        if (m.row < scroll) scroll = m.row;
-        if (m.row >= scroll + kVisibleRows) scroll = m.row - kVisibleRows + 1;
-        scroll = juce::jlimit (0, juce::jmax (0, n - kVisibleRows), scroll);
-
-        const int rowH = juce::jmin (20, r.getHeight() / kVisibleRows);
-        for (int i = scroll; i < juce::jmin (n, scroll + kVisibleRows); ++i)
+        // cases (partials, couches...)
+        if (! chips.empty())
         {
-            auto row = r.removeFromTop (rowH);
-            const auto& it = items[(size_t) i];
-            const bool sel = i == m.row;
-
-            if (sel)
+            auto row = r.removeFromTop (22);
+            int x = row.getX();
+            for (int i = 0; i < (int) chips.size(); ++i)
             {
-                g.setColour (txt);
-                g.fillRect (row);
+                const auto& c = chips[(size_t) i];
+                juce::Rectangle<int> b (x, row.getY(), 104, row.getHeight());
+                g.setColour (c.selected ? txt : dm);
+                g.drawRoundedRectangle (b.toFloat().reduced (1.0f), 4.0f, c.selected ? 2.0f : 1.0f);
+                if (c.on)
+                {
+                    g.setColour (Colours::accent);
+                    g.fillEllipse ((float) b.getX() + 8.0f, (float) b.getCentreY() - 4.0f, 8.0f, 8.0f);
+                }
+                g.setColour (c.selected ? txt : dm);
+                g.setFont (screenFont (12.0f, true));
+                g.drawText (c.text, b.withTrimmedLeft (20), juce::Justification::centredLeft);
+                chipAreas.push_back ({ i, b });
+                x += 110;
             }
-            g.setColour (sel ? Colours::screenBg : txt);
-            g.setFont (screenFont (13.0f, sel));
-            g.drawText ((it.action ? "> " : "  ") + it.label, row.reduced (4, 0), juce::Justification::centredLeft);
-            if (it.value)
-                g.drawText (it.value(), row.reduced (6, 0), juce::Justification::centredRight);
-            rowAreas.push_back ({ i, row });
+            r.removeFromTop (4);
         }
 
-        // barre de defilement
-        if (n > kVisibleRows)
+        // colonne des sections
+        auto left = r.removeFromLeft (150);
+        const int nTabs = (int) m.tabs.size();
+        const int tabH = 18;
+        const int visibleTabs = juce::jmax (1, left.getHeight() / tabH);
+        if (m.tab < tabScroll) tabScroll = m.tab;
+        if (m.tab >= tabScroll + visibleTabs) tabScroll = m.tab - visibleTabs + 1;
+        for (int i = tabScroll; i < juce::jmin (nTabs, tabScroll + visibleTabs); ++i)
         {
-            auto bar = getLocalBounds().reduced (5).removeFromRight (4).withTrimmedTop (44).withTrimmedBottom (8);
-            g.setColour (dim.withAlpha (0.5f));
-            g.fillRect (bar);
-            const int h = bar.getHeight() * kVisibleRows / n;
-            const int y = bar.getY() + (bar.getHeight() - h) * scroll / juce::jmax (1, n - kVisibleRows);
-            g.setColour (txt);
-            g.fillRect (bar.getX(), y, bar.getWidth(), h);
+            auto b = left.removeFromTop (tabH);
+            if (i == m.tab)
+            {
+                g.setColour (txt);
+                g.fillRect (b);
+            }
+            g.setColour (i == m.tab ? bg() : dm);
+            g.setFont (screenFont (13.0f, i == m.tab));
+            g.drawText (m.tabs[(size_t) i].name, b.reduced (6, 0), juce::Justification::centredLeft);
+            tabAreas.push_back ({ i, b });
+        }
+
+        // reglages de la section, en 2 colonnes ; la page en cours (C1-C4) est encadree
+        r.removeFromLeft (10);
+        auto& items = m.current().items;
+        const int n = (int) items.size();
+        const int rowH = 19;
+        const int rowsPerCol = juce::jmax (1, r.getHeight() / rowH);
+        const int perView = rowsPerCol * 2;
+        if (m.row < rowScroll) rowScroll = (m.row / 4) * 4;
+        if (m.row >= rowScroll + perView) rowScroll = ((m.row - perView) / 4 + 1) * 4;
+        rowScroll = juce::jlimit (0, juce::jmax (0, n - 1), rowScroll);
+
+        const int colW = r.getWidth() / 2;
+        for (int k = 0; k < perView && rowScroll + k < n; ++k)
+        {
+            const int i = rowScroll + k;
+            const int col = k / rowsPerCol, line = k % rowsPerCol;
+            juce::Rectangle<int> b (r.getX() + col * colW, r.getY() + line * rowH, colW - 8, rowH);
+            const auto& it = items[(size_t) i];
+            const bool onPage = i / 4 == m.page();
+            const bool sel = i == m.row;
+
+            if (sel) { g.setColour (txt); g.fillRect (b); }
+            else if (onPage) { g.setColour (txt.withAlpha (0.12f)); g.fillRect (b); }
+
+            g.setColour (sel ? bg() : (onPage ? txt : dm));
+            g.setFont (screenFont (13.0f, sel || onPage));
+            juce::String label = it.label;
+            if (onPage) label = "C" + juce::String (i % 4 + 1) + " " + label;
+            else if (it.action) label = "> " + label;
+            else label = "   " + label;
+            g.drawText (label, b.reduced (4, 0), juce::Justification::centredLeft);
+            if (it.value) g.drawText (it.value(), b.reduced (6, 0), juce::Justification::centredRight);
+            rowAreas.push_back ({ i, b });
         }
     }
 
+    // ================================================================== souris
     void Display::mouseDown (const juce::MouseEvent& e)
     {
+        for (auto& [i, b] : chipAreas)
+            if (b.contains (e.getPosition())) { if (onChipClicked) onChipClicked (i); return; }
         if (menu == nullptr)
             return;
-
-        // clic sur les fleches : onglet precedent / suivant
-        if (! tabAreas.empty() && e.getPosition().y < 50 && e.getPosition().y > 24)
-        {
-            if (e.getPosition().x < 30 && tabStart > 0) { if (onTabClicked) onTabClicked (juce::jmax (0, menu->tab - 1)); return; }
-            if (e.getPosition().x > getWidth() - 24)    { if (onTabClicked) onTabClicked (juce::jmin ((int) menu->tabs.size() - 1, menu->tab + 1)); return; }
-        }
-
-        for (int i = 0; i < (int) tabAreas.size(); ++i)
-            if (! tabAreas[(size_t) i].isEmpty() && tabAreas[(size_t) i].contains (e.getPosition()))
-            {
-                if (onTabClicked) onTabClicked (i);
-                return;
-            }
-
-        for (auto& [index, area] : rowAreas)
-            if (area.contains (e.getPosition()))
-            {
-                if (onRowClicked) onRowClicked (index);
-                return;
-            }
+        for (auto& [i, b] : tabAreas)
+            if (b.contains (e.getPosition())) { if (onTabClicked) onTabClicked (i); return; }
+        for (auto& [i, b] : rowAreas)
+            if (b.contains (e.getPosition())) { if (onRowClicked) onRowClicked (i); return; }
     }
 
     void Display::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)

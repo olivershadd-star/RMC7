@@ -1,4 +1,5 @@
 #include "Presets.h"
+#include <vector>
 #include "Engine/Mfx.h"
 
 namespace mcr7
@@ -270,6 +271,84 @@ namespace mcr7
         Ed e { tone };
         presets[i].build (e);
         tone.name = presets[i].name;
+    }
+
+    // ================================================================== KITS
+    namespace
+    {
+        // un pad : son du generateur + quelques reglages
+        struct Pad { int synth; int coarse = 0; int decay = 1023; int cutoff = 1023; int reso = 0; int level = 100; int pan = 0; int grp = 0; bool reverse = false; };
+
+        struct Kit
+        {
+            const char* name;
+            std::array<Pad, 16> pads;
+            int mfx = Mfx::Thru;
+            std::vector<std::pair<int, int>> mfxParams;
+        };
+
+        // 0 KICK 1 SNARE 2 CLAP 3 CL HAT 4 OP HAT 5 LO TOM 6 HI TOM 7 RIM 8 COWBELL 9 ZAP 10 NOISE 11 BLIP
+        // 12 CRASH 13 SHAKER 14 CONGA 15 SUB 808
+        const std::vector<Kit>& kits()
+        {
+            static const std::vector<Kit> k = {
+                { "ANKS KIT", {{ {0}, {1}, {2}, {3, 0, 1023, 1023, 0, 100, 12, 1}, {4, 0, 1023, 1023, 0, 100, 12, 1}, {5}, {6}, {7},
+                                 {8}, {9}, {10}, {11}, {12, 0, 1023, 1023, 0, 100, -14}, {13, 0, 1023, 1023, 0, 100, 20}, {14}, {15} }} },
+                { "808 STYLE", {{ {15, 0, 1023}, {1, 2, 700}, {2, 0, 1023, 900}, {3, -2, 1023, 1023, 0, 90, 10, 1}, {4, -2, 1023, 1023, 0, 90, 10, 1},
+                                  {5, -5}, {6, -3}, {7, 0}, {8, 0}, {15, 5, 600}, {14, -3}, {13}, {12, -2, 900}, {0, -4, 500}, {11, -12}, {9, -5} }} },
+                { "909 STYLE", {{ {0, 3, 620}, {1, 3, 1023, 1023, 0, 110}, {2, 1}, {3, 1, 1023, 1023, 0, 95, 14, 1}, {4, 1, 1023, 1023, 0, 95, 14, 1},
+                                  {5, -2}, {6, 0}, {7, 2}, {12, 0}, {12, 4, 700, 800}, {10, 0, 600}, {8, 2}, {13, 3}, {14, 0}, {0, 0, 1023, 700}, {2, -3, 800} }},
+                  Mfx::Saturator, { { 0, 30 } } },
+                { "ELECTRO", {{ {0, -2, 700}, {9, 0, 500}, {2, 3}, {3, 4, 1023, 1023, 0, 90, 0, 1}, {4, 4, 1023, 1023, 0, 90, 0, 1}, {9, -7},
+                                {9, 5}, {11, 0}, {11, 7}, {11, 12}, {10, 5, 500}, {8, 5}, {15, 7, 700}, {13, 5}, {7, 7}, {12, 7, 500} }},
+                  Mfx::Delay, { { 3, 25 }, { 5, 25 } } },
+                { "INDUS", {{ {0, -6, 800, 900, 300}, {1, -4, 1023, 800}, {10, -5, 700}, {3, -6, 1023, 1023, 0, 100, 0, 1}, {4, -6, 1023, 1023, 0, 100, 0, 1},
+                              {5, -9}, {6, -7}, {7, -5}, {12, -8}, {9, -12}, {10, -10}, {8, -7}, {15, -3}, {13, -8}, {14, -9}, {2, -6} }},
+                  Mfx::HmsDistortion, { { 0, 70 }, { 3, 120 } } },
+                { "LO-FI", {{ {0, -1, 1023, 700}, {1, -1, 1023, 650}, {2, 0, 1023, 650}, {3, -3, 1023, 600, 0, 100, 0, 1}, {4, -3, 1023, 600, 0, 100, 0, 1},
+                              {5, 0, 1023, 650}, {6, 0, 1023, 650}, {7, 0, 1023, 650}, {8, -2, 1023, 600}, {14, 0, 1023, 650}, {13, 0, 1023, 600},
+                              {12, -4, 800, 600}, {15, 0, 1023, 650}, {11, -5}, {10, -3, 700, 600}, {9, -9} }},
+                  Mfx::BitCrusher, { { 0, 45 }, { 1, 10 } } },
+                { "PERCUSSION", {{ {14, -5}, {14, 0}, {14, 5}, {14, 7}, {5, 0}, {6, 0}, {6, 5}, {7, 0}, {8, 0}, {8, 7}, {13, 0}, {13, 5},
+                                   {2, 0}, {11, -7}, {0, 2, 500}, {12, 5, 500} }} },
+                { "GLITCH", {{ {11, -12}, {11, 0}, {11, 12}, {9, 0}, {9, 12}, {9, -12, 1023, 1023, 0, 100, 0, 0, true}, {10, 0, 300},
+                               {10, 12, 200, 1023, 0, 100, 0, 0, true}, {3, 12, 1023, 1023, 0, 100, -30}, {3, 12, 1023, 1023, 0, 100, 30},
+                               {7, 12}, {8, 12}, {2, 7, 1023, 1023, 0, 100, 0, 0, true}, {0, 12, 300}, {1, 12, 400}, {4, 7, 1023, 1023, 0, 100, 0, 0, true} }},
+                  Mfx::RingMod, { { 0, 80 }, { 1, 40 } } },
+                { "MINIMAL", {{ {0, 0, 450}, {7, 0}, {11, -5, 300}, {3, 2, 200, 1023, 0, 90, 0, 1}, {4, 2, 500, 1023, 0, 90, 0, 1}, {7, -5},
+                                {7, 5}, {8, -5, 300}, {13, 7, 300}, {10, 10, 150}, {14, 3, 400}, {2, 4, 400}, {11, 5, 200}, {9, 0, 250},
+                                {12, 0, 300}, {15, 0, 500} }},
+                  Mfx::TapeEcho, { { 5, 30 } } },
+            };
+            return k;
+        }
+    }
+
+    int numKitPresets() { return (int) kits().size(); }
+    const char* kitPresetName (int i) { return juce::isPositiveAndBelow (i, numKitPresets()) ? kits()[(size_t) i].name : ""; }
+
+    void applyKitPreset (Project& project, int t, int i)
+    {
+        if (! juce::isPositiveAndBelow (i, numKitPresets())) return;
+        const auto& kit = kits()[(size_t) i];
+        auto& tr = project.tracks[(size_t) t];
+        for (int p = 0; p < kDrumInsts; ++p)
+        {
+            const auto& pd = kit.pads[(size_t) p];
+            project.setSynthDrum (t, p, pd.synth);
+            auto& in = tr.insts[(size_t) p];
+            in.p.set (drumDefs, DrumP::Coarse, pd.coarse);
+            in.p.set (drumDefs, DrumP::AenvD, pd.decay);
+            in.p.set (drumDefs, DrumP::Cutoff, pd.cutoff);
+            in.p.set (drumDefs, DrumP::Reso, pd.reso);
+            in.p.set (drumDefs, DrumP::Level, pd.level);
+            in.p.set (drumDefs, DrumP::Pan, pd.pan);
+            in.p.set (drumDefs, DrumP::MuteGrp, pd.grp);
+            in.layers[0].p.set (layerDefs, LayerP::Reverse, pd.reverse ? 1 : 0);
+        }
+        Mfx::setType (tr.kitMfx, kit.mfx);
+        for (auto& [k, v] : kit.mfxParams) Mfx::setParam (tr.kitMfx, k, v);
+        tr.kitName = kit.name;
     }
 
     int findTonePreset (const juce::String& name)

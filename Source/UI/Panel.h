@@ -4,7 +4,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "LookAndFeel.h"
 
-// Elements de facade : pads, boutons a LED, bouton VALUE (encodeur), potentiometres.
+// Elements de facade, dessines comme sur le MC-101 :
+// pads blancs numerotes avec leur inscription, boutons caoutchouc retroeclaires
+// avec la fonction SHIFT ecrite dessous, potentiometres noirs.
 
 namespace mcr7::ui
 {
@@ -14,9 +16,10 @@ namespace mcr7::ui
     public:
         explicit Pad (int index) : padIndex (index) {}
 
-        juce::Colour colour { Colours::padOff };
-        float brightness = 0.0f;   // 0 = eteint, 1 = allume
-        bool outline = false;      // cadre (lecture en cours)
+        juce::Colour colour { Colours::accent };
+        float brightness = 0.0f;   // 0 = blanc eteint, 1 = allume dans la couleur
+        bool outline = false;      // cadre (pas en cours de lecture, curseur)
+        juce::String printed;      // inscription imprimee sous le pad (OCT-, C#, ...)
         juce::String label, subLabel;
 
         std::function<void (int, const juce::ModifierKeys&)> onPress;
@@ -31,7 +34,7 @@ namespace mcr7::ui
         bool down = false;
     };
 
-    // ------------------------------------------------------------------ Bouton a LED
+    // ------------------------------------------------------------------ Bouton retroeclaire
     class PanelButton : public juce::Component
     {
     public:
@@ -40,9 +43,9 @@ namespace mcr7::ui
 
         bool lit = false;
         bool blink = false;
-        juce::Colour ledColour { Colours::accent };
-        bool big = false;
+        juce::Colour ledColour { juce::Colour (0xffff8a3a) };
         juce::String label, shiftLabel;
+        juce::String symbol;     // dessin a la place du texte : "play", "rec", "<", ">"
 
         std::function<void (const juce::ModifierKeys&)> onClick;
 
@@ -51,6 +54,7 @@ namespace mcr7::ui
         void mouseUp (const juce::MouseEvent&) override;
 
         static bool blinkPhase;
+        static constexpr int kShiftH = 15;   // hauteur de l'etiquette SHIFT sous le bouton
 
     private:
         bool down = false;
@@ -77,13 +81,14 @@ namespace mcr7::ui
         float wheelAccum = 0.0f;
     };
 
-    // ------------------------------------------------------------------ Potentiometre avec nom
+    // ------------------------------------------------------------------ Potentiometre
     class Knob : public juce::Component
     {
     public:
         Knob();
         juce::Slider slider;
         juce::String caption;
+        bool captionAbove = false;
         void resized() override;
         void paint (juce::Graphics&) override;
     };
