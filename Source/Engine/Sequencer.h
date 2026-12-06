@@ -7,6 +7,7 @@
 #include "ToneEngine.h"
 #include "DrumEngine.h"
 #include "GlobalFx.h"
+#include "Mfx.h"
 
 // Le coeur de la machine : sequenceur des clips, lancement des clips a la mesure,
 // enregistrement des pads, rendu des 4 pistes et des effets globaux.
@@ -89,10 +90,14 @@ namespace mcr7
         void recordNoteOff (int track, int note, double ppq);
         void dispatch (const Ev& e);
         bool wasJustRecorded (int track, long long k, int value);
+        void applyMotion (int track, const Clip& clip, int step);
 
         std::array<ToneEngine, kNumTracks> tones;
         std::array<DrumEngine, kNumTracks> drums;
         GlobalFx fx;
+        std::array<MfxUnit, kNumTracks> trackMfx;
+        MfxUnit masterMfx;
+        std::vector<float> scratchL, scratchR;
 
         double sr = 48000.0;
         int maxBlockSize = 512;

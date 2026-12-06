@@ -37,6 +37,9 @@ Tu veux juste l'essayer sans Ableton ? Lance **`MCR7.exe`** (application autonom
 | Changer de clip | **CLIP** → touche un pad. Le changement se fait à la mesure suivante. |
 | Régler le son | **SOUND / FILTER / MOD / FX** choisissent ce que font les boutons **C1-C4**. |
 | Changer de son | **SHIFT + SOUND** → onglet **LIBRARY** → choisis un son ANKS (clic sur VALUE pour valider). |
+| Effet global | **MULTI FX** allume/éteint l'effet global, **FX PRM** / **FX DEPTH** le pilotent. **SHIFT + MULTI FX** choisit l'effet. |
+| Effet d'une piste | Bouton **FX** : C1 / C2 = les 2 réglages principaux de l'effet du son, C3 / C4 = envois Reverb et Delay. |
+| Enregistrer des mouvements | **REC** puis **PLAY**, et tourne C1-C4 : c'est MOTION. **SHIFT + MOD** pour le DESIGNER ou pour effacer. |
 | Éditer un pas | **SHIFT + pad** en mode SEQ → C1-C4 = NOTE / VEL / STA / LEN (TONE) ou VEL / STA / MTE / SUB (DRUM). |
 | Charger un sample | Piste DRUM : glisse un fichier WAV sur un pad. Ou **SHIFT + SOUND** → LOAD SAMPLE. |
 | Enregistrer le projet | **SHIFT + TEMPO** (WRITE). Le projet est aussi sauvé avec ton set Ableton. |
@@ -50,9 +53,9 @@ Dans un menu : **VALUE** change la valeur, la molette sur l'écran déplace le c
 | --- | --- | --- |
 | SOUND | C1-C4 = son | TONE EDIT / KIT EDIT |
 | FILTER | C1-C4 = filtre | UTILITY |
-| MOD | C1-C4 = modulation | MOTION (v0.2) |
-| FX | C1-C4 = envois d'effets | COPY |
-| MULTI FX | (v0.2) | FX EDIT (Reverb, Delay) |
+| MOD | C1-C4 = modulation | MOTION (DESIGNER, CLEAR) |
+| FX | C1-C4 = effet du son + envois | COPY |
+| MULTI FX | allumer / éteindre l'effet global | FX EDIT (MFX, Reverb, Delay) |
 | TRACK 1-4 | choisir la piste | TRACK SETTING (type TONE/DRUM, mixage) |
 | < > | changer de mesure | CLIP EDIT |
 | PROJECT | menu projet | CLEAR (puis un pad) |
@@ -64,7 +67,7 @@ Dans un menu : **VALUE** change la valeur, la molette sur l'écran déplace le c
 
 ---
 
-## Ce que contient la machine (v0.2)
+## Ce que contient la machine (v0.3)
 
 **Piste TONE : le synthé, organisé comme ZEN-Core**
 - Jusqu'à **4 partials** par son. Chacun a son oscillateur (VA 9 formes, SuperSAW, NOISE ou **PCM** avec ton propre sample), son pitch, son filtre, son ampli, 2 LFO, 2 Step LFO et un EQ.
@@ -81,6 +84,16 @@ Dans un menu : **VALUE** change la valeur, la molette sur l'écran déplace le c
 - Enveloppes de pitch, de filtre et d'ampli, filtre multimode, Voice MULTI/SINGLE, Env Mode NO-SUS/SUSTAIN, mute groups.
 - **Kit ANKS** de 16 sons fabriqués par synthèse + sauvegarde de tes kits (`.mcr7kit`).
 
+**Effets (MULTI FX)** : 20 effets qui sculptent le son
+- Filtres : SUPER FILTER, MULTI MODE FILTER, STEP FILTER, ISOLATOR
+- Distorsions : OVERDRIVE, DISTORTION, FUZZ, HMS DISTORTION, SATURATOR, WARM SATURATOR
+- Lo-fi : BIT CRUSHER, LOFI COMPRESS
+- Delays : DELAY, TAPE ECHO, REVERSE DELAY
+- Répétitions : DJFX LOOPER, BPM LOOPER (beat repeat), SLICER, RING MODULATOR
+- Un effet par son (TONE EDIT → MFX), un par kit (KIT EDIT → MFX) et un global sur le bouton **MULTI FX**, piloté par **FX PRM** et **FX DEPTH**.
+
+**MOTION** : les mouvements des boutons C1-C4 s'enregistrent pas à pas (REC + PLAY, puis tourne un bouton). Le **MOTION DESIGNER** (SHIFT + MOD) dessine une courbe (SIN, TRI, SAW, SQR, RND, COS) sur un bouton.
+
 **Séquenceur et projet**
 - 4 pistes, 16 clips par piste, jusqu'à 128 pas (Scale, Mode, Shuffle, Transpose).
 - STEP EDIT : probabilité (MTE), sous-pas (SUB), décalage (STA), longueur.
@@ -88,7 +101,7 @@ Dans un menu : **VALUE** change la valeur, la molette sur l'écran déplace le c
 
 **Glisser-déposer** : un WAV sur un pad de batterie le charge ; sur une piste TONE il devient l'oscillateur PCM du partial choisi. Les fichiers `.mcr7`, `.mcr7tone` et `.mcr7kit` se chargent aussi en les glissant sur la machine.
 
-La suite est prévue dans [CHANGELOG.md](CHANGELOG.md) : v0.3 (premiers effets à fort impact, MOTION), v0.4 (Looper, Scatter, accords, arpégiateur), puis v1.0 et une version 8 pistes.
+La suite est prévue dans [CHANGELOG.md](CHANGELOG.md) : v0.4 (Looper, Scatter, accords, arpégiateur), v0.5 (reste des effets, compresseur, EQ), puis v1.0 et une version 8 pistes.
 
 ---
 

@@ -39,6 +39,8 @@ namespace mcr7::ui
             std::function<int()> get;
             std::function<void (int)> set;
             std::function<juce::String (int)> format;
+            int motionKind = 0, motionParam = 0;   // cible MOTION (0 = pas enregistrable)
+            bool motionUsesInst = false;
             bool valid() const { return (bool) get; }
         };
 
@@ -72,6 +74,11 @@ namespace mcr7::ui
         KnobBinding makeToneKnob (int param, const juce::String& name);
         KnobBinding makeMixKnob (int param, const juce::String& name);
         KnobBinding makeDrumKnob (int param, const juce::String& name);
+        KnobBinding makeMfxKnob (bool depth);
+        void recordMotion (const KnobBinding& b, int value);
+        MenuTab mfxTab (std::function<MfxSlot&()> slot, bool global);
+        void openMotionMenu();
+        void generateMotion();
         void refreshKnobs();
         void refreshPads();
         void refreshHome();
@@ -144,6 +151,10 @@ namespace mcr7::ui
         int stepSel = -1;           // pas en cours d'edition (STEP EDIT)
         int selPartial = 0;         // partial edite (TONE EDIT)
         int selLayer = 0;           // couche editee (KIT EDIT)
+        bool pendingReopen = false; // le menu doit etre reconstruit (type de MFX change)
+        int lastGlobalMfxType = -1;
+        // MOTION DESIGNER
+        int dsgDest = 0, dsgForm = 0, dsgLen = 16, dsgMin = 0, dsgMax = 127;
         bool clearLatch = false;
         bool copyPending = false;
         int copyTrack = 0, copyClip = 0;

@@ -1,5 +1,6 @@
 #include "Project.h"
 #include "Presets.h"
+#include "Engine/Mfx.h"
 
 namespace mcr7
 {
@@ -7,6 +8,7 @@ namespace mcr7
     void Clip::clear()
     {
         settings.reset (clipDefs);
+        for (auto& l : motion) l.clear();
         for (auto& s : tone) s.clear();
         for (auto& row : drum)
             for (auto& c : row)
@@ -25,8 +27,41 @@ namespace mcr7
         return false;
     }
 
+    bool Clip::hasMotion() const noexcept
+    {
+        for (auto& l : motion)
+            if (l.kind.load() != Motion::None)
+                return true;
+        return false;
+    }
+
+    MotionLane* Clip::findOrCreateLane (int kind, int param, int inst) noexcept
+    {
+        for (auto& l : motion)
+            if (l.kind.load() == kind && l.param.load() == param && (kind != Motion::DrumInst || l.inst.load() == inst))
+                return &l;
+        for (auto& l : motion)
+            if (l.kind.load() == Motion::None)
+            {
+                for (auto& x : l.v) x.store (Motion::kEmpty);
+                l.param.store (param);
+                l.inst.store (inst);
+                l.kind.store (kind);
+                return &l;
+            }
+        return nullptr;
+    }
+
     void Clip::copyFrom (const Clip& o) noexcept
     {
+        for (size_t l = 0; l < motion.size(); ++l)
+        {
+            motion[l].kind.store (o.motion[l].kind.load());
+            motion[l].param.store (o.motion[l].param.load());
+            motion[l].inst.store (o.motion[l].inst.load());
+            for (size_t k = 0; k < (size_t) kMaxSteps; ++k)
+                motion[l].v[k].store (o.motion[l].v[k].load());
+        }
         for (int i = 0; i < ClipP::Count; ++i)
             settings.v[(size_t) i].store (o.settings.get (i), std::memory_order_relaxed);
 
@@ -80,6 +115,7 @@ namespace mcr7
             pcm[(size_t) i].store (nullptr);
         }
         partials[0].set (partialDefs, PartialP::Switch, 1);
+        Mfx::setType (mfx, Mfx::Thru);
         name = "INIT TONE";
     }
 
@@ -90,6 +126,7 @@ namespace mcr7
         tone.reset();
         for (auto& inst : insts)
             inst.reset();
+        Mfx::setType (kitMfx, Mfx::Thru);
         kitName = "KIT";
     }
 
@@ -112,6 +149,8 @@ namespace mcr7
     void Project::reset()
     {
         global.reset (globalDefs);
+        Mfx::setType (globalMfx, Mfx::SuperFilter);
+        globalMfxOn.store (false);
         name = "INIT PROJECT";
 
         for (int t = 0; t < kNumTracks; ++t)
@@ -248,6 +287,56 @@ namespace mcr7
                 block.set (defs, i, (int) vt.getProperty (defs[i].id, defs[i].def));
         }
 
+        void writeMfx (juce::ValueTree& vt, const MfxSlot& m)
+        {
+            vt.setProperty ("mfxType", m.type.load(), nullptr);
+            for (int i = 0; i < kMfxParams; ++i)
+                vt.setProperty ("mfxP" + juce::String (i), m.get (i), nullptr);
+        }
+
+        void readMfx (const juce::ValueTree& vt, MfxSlot& m, int defaultType = 0)
+        {
+            Mfx::setType (m, (int) vt.getProperty ("mfxType", defaultType));
+            for (int i = 0; i < kMfxParams; ++i)
+                if (vt.hasProperty ("mfxP" + juce::String (i)))
+                    Mfx::setParam (m, i, (int) vt.getProperty ("mfxP" + juce::String (i)));
+        }
+
+        void writeMotion (juce::ValueTree& cv, const Clip& c)
+        {
+            for (int l = 0; l < kMotionLanes; ++l)
+            {
+                const auto& lane = c.motion[(size_t) l];
+                if (lane.kind.load() == Motion::None) continue;
+                juce::MemoryOutputStream out;
+                for (auto& x : lane.v) out.writeShort (x.load());
+                juce::ValueTree mv ("MOTION");
+                mv.setProperty ("kind", lane.kind.load(), nullptr);
+                mv.setProperty ("param", lane.param.load(), nullptr);
+                mv.setProperty ("inst", lane.inst.load(), nullptr);
+                mv.setProperty ("data", out.getMemoryBlock().toBase64Encoding(), nullptr);
+                cv.appendChild (mv, nullptr);
+            }
+        }
+
+        void readMotion (const juce::ValueTree& cv, Clip& c)
+        {
+            int l = 0;
+            for (auto mv : cv)
+            {
+                if (! mv.hasType ("MOTION") || l >= kMotionLanes) continue;
+                auto& lane = c.motion[(size_t) l++];
+                lane.clear();
+                juce::MemoryBlock mb;
+                if (! mb.fromBase64Encoding (mv.getProperty ("data").toString())) continue;
+                juce::MemoryInputStream in (mb, false);
+                for (auto& x : lane.v) x.store (in.isExhausted() ? Motion::kEmpty : in.readShort());
+                lane.param.store ((int) mv.getProperty ("param", 0));
+                lane.inst.store ((int) mv.getProperty ("inst", 0));
+                lane.kind.store (juce::jlimit (0, (int) Motion::KitMfx, (int) mv.getProperty ("kind", 0)));
+            }
+        }
+
         juce::String packClip (const Clip& c, bool drum)
         {
             juce::MemoryOutputStream out;
@@ -325,6 +414,7 @@ namespace mcr7
         juce::ValueTree sv ("TONE");
         sv.setProperty ("name", tone.name, nullptr);
         writeParams (sv, toneDefs, ToneP::Count, tone.common.v.data());
+        writeMfx (sv, tone.mfx);
         for (int p = 0; p < kNumPartials; ++p)
         {
             juce::ValueTree pv ("PARTIAL");
@@ -345,6 +435,7 @@ namespace mcr7
 
         tone.name = sv.getProperty ("name", "INIT TONE").toString();
         readParams (sv, toneDefs, tone.common);
+        readMfx (sv, tone.mfx);
         for (auto pv : sv)
         {
             if (! pv.hasType ("PARTIAL")) continue;
@@ -360,6 +451,7 @@ namespace mcr7
         const auto& tr = tracks[(size_t) t];
         juce::ValueTree kv ("KIT");
         kv.setProperty ("name", tr.kitName, nullptr);
+        writeMfx (kv, tr.kitMfx);
         for (int i = 0; i < kDrumInsts; ++i)
         {
             auto& inst = tr.insts[(size_t) i];
@@ -387,6 +479,7 @@ namespace mcr7
         if (! kv.isValid()) return;
 
         tr.kitName = kv.getProperty ("name", "KIT").toString();
+        readMfx (kv, tr.kitMfx);
         for (auto iv : kv)
         {
             if (! iv.hasType ("INST")) continue;
@@ -414,6 +507,8 @@ namespace mcr7
 
         juce::ValueTree g ("GLOBAL");
         writeParams (g, globalDefs, GlobalP::Count, global.v.data());
+        writeMfx (g, globalMfx);
+        g.setProperty ("mfxOn", globalMfxOn.load(), nullptr);
         root.appendChild (g, nullptr);
 
         for (int t = 0; t < kNumTracks; ++t)
@@ -442,6 +537,7 @@ namespace mcr7
                     cv.setProperty ("tone", packClip (clip, false), nullptr);
                     cv.setProperty ("drum", packClip (clip, true), nullptr);
                 }
+                writeMotion (cv, clip);
                 tv.appendChild (cv, nullptr);
             }
 
@@ -461,6 +557,8 @@ namespace mcr7
 
         name = root.getProperty ("name", "INIT PROJECT").toString();
         readParams (root.getChildWithName ("GLOBAL"), globalDefs, global);
+        readMfx (root.getChildWithName ("GLOBAL"), globalMfx, Mfx::SuperFilter);
+        globalMfxOn.store ((bool) root.getChildWithName ("GLOBAL").getProperty ("mfxOn", false));
 
         for (auto tv : root)
         {
@@ -491,6 +589,7 @@ namespace mcr7
                 readParams (child, clipDefs, clip.settings);
                 if (child.hasProperty ("tone")) unpackClip (clip, child.getProperty ("tone").toString(), false);
                 if (child.hasProperty ("drum")) unpackClip (clip, child.getProperty ("drum").toString(), true);
+                readMotion (child, clip);
             }
         }
     }

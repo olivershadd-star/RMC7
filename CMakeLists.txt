@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MCR7 VERSION 0.2.0 LANGUAGES C CXX)
+project(MCR7 VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,6 +49,7 @@ target_sources(MCR7 PRIVATE
     Source/Engine/ToneEngine.cpp
     Source/Engine/DrumEngine.cpp
     Source/Engine/GlobalFx.cpp
+    Source/Engine/Mfx.cpp
     Source/Engine/Sequencer.cpp
     Source/PluginProcessor.cpp
     Source/UI/LookAndFeel.cpp
@@ -88,6 +89,7 @@ if(MCR7_BUILD_TESTS)
         Source/Engine/ToneEngine.cpp
         Source/Engine/DrumEngine.cpp
         Source/Engine/GlobalFx.cpp
+        Source/Engine/Mfx.cpp
         Source/Engine/Sequencer.cpp)
     target_include_directories(MCR7RenderTest PRIVATE Source)
     target_compile_definitions(MCR7RenderTest PRIVATE
@@ -100,7 +102,7 @@ if(MCR7_BUILD_TESTS)
     target_sources(MCR7Snapshot PRIVATE
         Tests/Snapshot.cpp
         Source/Core/Params.cpp Source/Core/Project.cpp Source/Core/Presets.cpp
-        Source/Engine/ToneEngine.cpp Source/Engine/DrumEngine.cpp Source/Engine/GlobalFx.cpp Source/Engine/Sequencer.cpp
+        Source/Engine/ToneEngine.cpp Source/Engine/DrumEngine.cpp Source/Engine/GlobalFx.cpp Source/Engine/Mfx.cpp Source/Engine/Sequencer.cpp
         Source/PluginProcessor.cpp
         Source/UI/LookAndFeel.cpp Source/UI/MenuSystem.cpp Source/UI/Display.cpp Source/UI/Panel.cpp Source/UI/PluginEditor.cpp)
     target_include_directories(MCR7Snapshot PRIVATE Source)

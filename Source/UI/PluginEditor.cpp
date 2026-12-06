@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "Core/Presets.h"
+#include "Engine/Mfx.h"
 
 namespace mcr7::ui
 {
@@ -81,13 +82,20 @@ namespace mcr7::ui
         };
         bankButton (btnSound,  Bank::Sound,  [this] { if (isDrum (selTrack())) openKitEdit(); else openToneEdit(); });
         bankButton (btnFilter, Bank::Filter, [this] { openUtility(); });
-        bankButton (btnMod,    Bank::Mod,    [this] { comingSoon ("MOTION", "v0.2"); });
+        bankButton (btnMod,    Bank::Mod,    [this] { openMotionMenu(); });
         bankButton (btnFx,     Bank::Fx,     [this] { openCopyMenu(); });
 
         btnMfx.onClick = [this] (const juce::ModifierKeys& m)
         {
-            if (consumeShift (m)) openFxEdit();
-            else comingSoon ("MULTI FX", "v0.2");
+            if (consumeShift (m)) { openFxEdit(); return; }
+            const bool on = ! project.globalMfxOn.load();
+            const int gt = project.globalMfx.type.load();
+            // les loopers partent quand on allume MULTI FX, et s'arretent quand on l'eteint
+            if (gt == Mfx::DjfxLooper) Mfx::setParam (project.globalMfx, 2, on ? 1 : 0);
+            if (gt == Mfx::BpmLooper)  Mfx::setParam (project.globalMfx, 1, on ? 1 : 0);
+            project.globalMfxOn.store (on);
+            display.showPopup ("MULTI FX", juce::String (Mfx::info (gt).name) + (on ? "  ON" : "  OFF"), 900);
+            refreshButtons();
         };
 
         btnMeasPrev.onClick = [this] (const juce::ModifierKeys& m)
@@ -154,27 +162,33 @@ namespace mcr7::ui
                 if (v != b.get())
                 {
                     b.set (v);
+                    recordMotion (b, b.get());
                     display.showPopup (b.name, b.format (b.get()), 900);
                 }
             };
         }
 
-        // FX PRM / FX DEPTH (v0.1 : niveaux de la reverb et du delay)
-        auto setupFxKnob = [this] (Knob& k, const juce::String& caption, int param)
+        // FX PRM / FX DEPTH : les deux parametres principaux du MULTI FX global
+        auto setupFxKnob = [this] (Knob& k, const juce::String& caption, bool depth)
         {
             k.caption = caption;
             k.slider.setRange (0, 127, 1);
-            k.slider.setValue (project.global.get (param), juce::dontSendNotification);
-            k.slider.onValueChange = [this, &k, param]
+            k.slider.onValueChange = [this, &k, depth]
             {
-                project.global.set (globalDefs, param, (int) k.slider.getValue());
-                display.showPopup (param == GlobalP::RevLevel ? "REVERB LEVEL" : "DELAY LEVEL",
-                                   juce::String (project.global.get (param)), 900);
+                auto& slot = project.globalMfx;
+                const auto& ti = Mfx::info (slot.type.load());
+                const int idx = depth ? ti.depth : ti.prm;
+                if (idx < 0) return;
+                const int v = (int) std::lround (k.slider.getValue());
+                if (v == slot.get (idx)) return;
+                Mfx::setParam (slot, idx, v);
+                display.showPopup (juce::String (ti.name) + " : " + ti.params[idx].name,
+                                   formatParam (ti.params[idx], slot.get (idx)), 900);
             };
             content.addAndMakeVisible (k);
         };
-        setupFxKnob (fxPrm, "FX PRM", GlobalP::RevLevel);
-        setupFxKnob (fxDepth, "FX DEPTH", GlobalP::DlyLevel);
+        setupFxKnob (fxPrm, "FX PRM", false);
+        setupFxKnob (fxDepth, "FX DEPTH", true);
 
         // faders + TRACK SEL
         for (int t = 0; t < kNumTracks; ++t)
@@ -589,6 +603,7 @@ namespace mcr7::ui
         b.min = toneDefs[param].min; b.max = toneDefs[param].max;
         b.get = [this, param] { return track (selTrack()).tone.common.get (param); };
         b.set = [this, param] (int v) { track (selTrack()).tone.set (param, v); };
+        b.motionKind = Motion::ToneCommon; b.motionParam = param;
         b.format = [param] (int v) { return formatParam (toneDefs[param], v); };
         return b;
     }
@@ -600,6 +615,7 @@ namespace mcr7::ui
         b.min = trackDefs[param].min; b.max = trackDefs[param].max;
         b.get = [this, param] { return track (selTrack()).mix.get (param); };
         b.set = [this, param] (int v) { track (selTrack()).mix.set (trackDefs, param, v); };
+        b.motionKind = Motion::TrackMix; b.motionParam = param;
         b.format = [param] (int v) { return formatParam (trackDefs[param], v); };
         return b;
     }
@@ -611,8 +627,53 @@ namespace mcr7::ui
         b.min = drumDefs[param].min; b.max = drumDefs[param].max;
         b.get = [this, param] { return track (selTrack()).insts[(size_t) selInst()].p.get (param); };
         b.set = [this, param] (int v) { track (selTrack()).insts[(size_t) selInst()].p.set (drumDefs, param, v); };
+        b.motionKind = Motion::DrumInst; b.motionParam = param; b.motionUsesInst = true;
         b.format = [param] (int v) { return formatParam (drumDefs[param], v); };
         return b;
+    }
+
+    MCR7Editor::KnobBinding MCR7Editor::makeMfxKnob (bool depth)
+    {
+        KnobBinding b;
+        const int t = selTrack();
+        const bool drum = isDrum (t);
+        MfxSlot& slot = drum ? track (t).kitMfx : track (t).tone.mfx;
+        const auto& ti = Mfx::info (slot.type.load());
+        const int idx = depth ? ti.depth : ti.prm;
+        if (idx < 0)
+        {
+            // MFX en THRU : le bouton choisit le type d'effet
+            if (depth) return {};
+            b.name = "MFX TYPE";
+            b.min = 0; b.max = Mfx::NumTypes - 1;
+            b.get = [&slot] { return slot.type.load(); };
+            b.set = [this, &slot] (int v) { Mfx::setType (slot, v); pendingReopen = true; };
+            b.format = [] (int v) { return juce::String (Mfx::info (v).name); };
+            return b;
+        }
+        const auto& pd = ti.params[idx];
+        b.name = juce::String ("MFX ") + pd.name;
+        b.min = pd.min; b.max = pd.max;
+        b.get = [&slot, idx] { return slot.get (idx); };
+        b.set = [&slot, idx] (int v) { Mfx::setParam (slot, idx, v); };
+        const int type = slot.type.load();
+        b.format = [type, idx] (int v) { return formatParam (Mfx::info (type).params[idx], v); };
+        b.motionKind = drum ? Motion::KitMfx : Motion::ToneMfx;
+        b.motionParam = idx;
+        return b;
+    }
+
+    void MCR7Editor::recordMotion (const KnobBinding& b, int value)
+    {
+        // MOTION : REC arme + lecture -> la valeur est ecrite sur le pas en cours
+        if (b.motionKind == Motion::None || ! engine.recArmed.load() || ! engine.playing.load() || stepSel >= 0)
+            return;
+        const int t = selTrack();
+        const int step = engine.playStep[(size_t) t].load();
+        if (step < 0) return;
+        auto& clip = currentClip (t);
+        if (auto* lane = clip.findOrCreateLane (b.motionKind, b.motionParam, b.motionUsesInst ? selInst() : 0))
+            lane->v[(size_t) step].store ((int16_t) value);
     }
 
     void MCR7Editor::bindKnobs()
@@ -685,8 +746,8 @@ namespace mcr7::ui
                                      makeToneKnob (ToneP::LfoFilterOfs, "FILTER DPT"), makeToneKnob (ToneP::LfoAmpOfs, "AMP DPT") };
                     break;
                 case Bank::Fx:
-                    knobBindings = { makeMixKnob (TrackP::RevSend, "REV SEND"), makeMixKnob (TrackP::DlySend, "DLY SEND"),
-                                     makeMixKnob (TrackP::Pan, "PAN"), makeToneKnob (ToneP::Level, "TONE LEVEL") };
+                    knobBindings = { makeMfxKnob (false), makeMfxKnob (true),
+                                     makeMixKnob (TrackP::RevSend, "REV SEND"), makeMixKnob (TrackP::DlySend, "DLY SEND") };
                     break;
             }
         }
@@ -707,8 +768,8 @@ namespace mcr7::ui
                                      makeDrumKnob (DrumP::Pan, "INST PAN"), makeDrumKnob (DrumP::MuteGrp, "MUTE GRP") };
                     break;
                 case Bank::Fx:
-                    knobBindings = { makeMixKnob (TrackP::RevSend, "REV SEND"), makeMixKnob (TrackP::DlySend, "DLY SEND"),
-                                     makeMixKnob (TrackP::Pan, "PAN"), makeMixKnob (TrackP::Level, "TRK LEVEL") };
+                    knobBindings = { makeMfxKnob (false), makeMfxKnob (true),
+                                     makeMixKnob (TrackP::RevSend, "REV SEND"), makeMixKnob (TrackP::DlySend, "DLY SEND") };
                     break;
             }
         }
@@ -749,8 +810,25 @@ namespace mcr7::ui
             if (! faders[(size_t) t].isMouseButtonDown())
                 faders[(size_t) t].setValue (track (t).mix.get (TrackP::Level), juce::dontSendNotification);
 
-        if (! fxPrm.slider.isMouseButtonDown())   fxPrm.slider.setValue (project.global.get (GlobalP::RevLevel), juce::dontSendNotification);
-        if (! fxDepth.slider.isMouseButtonDown()) fxDepth.slider.setValue (project.global.get (GlobalP::DlyLevel), juce::dontSendNotification);
+        {
+            const auto& slot = project.globalMfx;
+            const auto& ti = Mfx::info (slot.type.load());
+            Knob* ks[2] = { &fxPrm, &fxDepth };
+            const int idxs[2] = { ti.prm, ti.depth };
+            for (int k = 0; k < 2; ++k)
+            {
+                auto& sl = ks[k]->slider;
+                const int idx = idxs[k];
+                sl.setEnabled (idx >= 0);
+                if (idx < 0) continue;
+                const auto& pd = ti.params[idx];
+                if ((int) sl.getMinimum() != pd.min || (int) sl.getMaximum() != pd.max)
+                    sl.setRange (pd.min, pd.max, 1);
+                if (! sl.isMouseButtonDown() && (int) sl.getValue() != slot.get (idx))
+                    sl.setValue (slot.get (idx), juce::dontSendNotification);
+                sl.setColour (juce::Slider::rotarySliderFillColourId, project.globalMfxOn.load() ? Colours::accent : Colours::textDim);
+            }
+        }
     }
 
     // ===================================================================== rafraichissement
@@ -771,6 +849,13 @@ namespace mcr7::ui
             PanelButton::blinkPhase = ! PanelButton::blinkPhase;
         }
 
+        if (pendingReopen)
+        {
+            pendingReopen = false;
+            bindKnobs();
+            if (menu && menuReopen) menuReopen();
+        }
+
         page = juce::jlimit (0, numPages (selTrack()) - 1, page);
         refreshKnobs();
         refreshPads();
@@ -782,6 +867,8 @@ namespace mcr7::ui
     void MCR7Editor::refreshButtons()
     {
         btnShift.lit = shiftLatched;
+        btnMfx.lit = project.globalMfxOn.load();
+        btnMfx.repaint();
         btnSound.lit  = bank == Bank::Sound  && stepSel < 0;
         btnFilter.lit = bank == Bank::Filter && stepSel < 0;
         btnMod.lit    = bank == Bank::Mod    && stepSel < 0;
@@ -1089,6 +1176,7 @@ namespace mcr7::ui
         for (auto* pg : { "OSC", "PITCH", "FILTER", "FENV", "AMP", "AENV", "LFO1", "LFO2", "STEP1", "STEP2", "EQ", "RANGE" })
             m->tabs.push_back (partialPage (pg));
 
+        m->tabs.push_back (mfxTab ([this]() -> MfxSlot& { return track (selTrack()).tone.mfx; }, false));
         m->tabs.push_back (pageFromDefs ("MATRIX", tone.common, toneDefs));
         m->tabs.push_back (pageFromDefs ("OFFSET", tone.common, toneDefs));
 
@@ -1197,6 +1285,7 @@ namespace mcr7::ui
 
         for (auto* pg : { "PENV", "FILTER", "FENV", "AENV" })
             m->tabs.push_back (instPage (pg));
+        m->tabs.push_back (mfxTab ([this]() -> MfxSlot& { return track (selTrack()).kitMfx; }, false));
 
         MenuTab kit;
         kit.name = "KIT";
@@ -1304,18 +1393,167 @@ namespace mcr7::ui
         openMenu (std::move (m), [this] { openClipEdit(); });
     }
 
+    MenuTab MCR7Editor::mfxTab (std::function<MfxSlot&()> slot, bool global)
+    {
+        MenuTab tab;
+        tab.name = "MFX";
+
+        if (global)
+        {
+            MenuItem sw;
+            sw.label = "MULTI FX";
+            sw.value = [this] { return juce::String (project.globalMfxOn.load() ? "ON" : "OFF"); };
+            sw.change = [this] (int d) { project.globalMfxOn.store (d > 0); };
+            tab.items.push_back (sw);
+        }
+
+        MenuItem type;
+        type.label = "MFX Type";
+        type.value = [slot] { return juce::String (Mfx::info (slot().type.load()).name); };
+        type.change = [this, slot] (int d)
+        {
+            auto& s = slot();
+            Mfx::setType (s, juce::jlimit (0, Mfx::NumTypes - 1, s.type.load() + d));
+            pendingReopen = true;   // les parametres changent avec le type
+        };
+        tab.items.push_back (type);
+
+        const int t = slot().type.load();
+        const auto& ti = Mfx::info (t);
+        for (int i = 0; i < ti.numParams; ++i)
+        {
+            MenuItem it;
+            juce::String label = ti.params[i].name;
+            if (i == ti.prm) label << "  [PRM]";
+            if (i == ti.depth) label << "  [DPT]";
+            it.label = label;
+            it.value = [slot, i] { auto& s = slot(); return formatParam (Mfx::info (s.type.load()).params[i], s.get (i)); };
+            it.change = [slot, i] (int d) { auto& s = slot(); Mfx::setParam (s, i, s.get (i) + d); };
+            const int range = ti.params[i].max - ti.params[i].min;
+            it.coarseStep = range > 300 ? 16 : (range > 60 ? 4 : 1);
+            tab.items.push_back (it);
+        }
+        if (! global)
+            tab.items.push_back (infoItem ("C1 / C2 (FX)", [] { return juce::String ("PRM / DEPTH"); }));
+        return tab;
+    }
+
     void MCR7Editor::openFxEdit()
     {
         auto m = std::make_unique<Menu>();
         m->title = "FX EDIT";
+        m->tabs.push_back (mfxTab ([this]() -> MfxSlot& { return project.globalMfx; }, true));
         m->tabs.push_back (pageFromDefs ("REVERB", project.global, globalDefs));
         m->tabs.push_back (pageFromDefs ("DELAY", project.global, globalDefs));
+        openMenu (std::move (m), [this] { openFxEdit(); });
+    }
 
-        MenuTab mfx;
-        mfx.name = "MFX";
-        mfx.items.push_back (infoItem ("Multi FX", [] { return juce::String ("arrive en v0.2"); }));
-        m->tabs.push_back (std::move (mfx));
-        openMenu (std::move (m), nullptr);
+    void MCR7Editor::openMotionMenu()
+    {
+        const int t = selTrack();
+        auto& tr = track (t);
+        const int c = tr.currentClip.load();
+        auto m = std::make_unique<Menu>();
+        m->title = "MOTION  TRACK " + juce::String (t + 1) + "  CLIP " + two (c + 1);
+
+        MenuTab main;
+        main.name = "MOTION";
+        main.items.push_back (paramItem (tr.clips[(size_t) c].settings, clipDefs, ClipP::Motion, "Motion (lecture)"));
+        main.items.push_back (infoItem ("Lignes", [this, t, c]
+        {
+            int n = 0;
+            for (auto& l : track (t).clips[(size_t) c].motion) if (l.kind.load() != Motion::None) ++n;
+            return juce::String (n) + " / " + juce::String (kMotionLanes);
+        }));
+        main.items.push_back (infoItem ("Enregistrer", [] { return juce::String ("REC + PLAY + C1-C4"); }));
+        main.items.push_back (actionItem ("CLEAR (effacer MOTION du clip)", [this, t, c]
+        {
+            for (auto& l : track (t).clips[(size_t) c].motion) l.clear();
+            display.showPopup ("MOTION", "EFFACE");
+        }));
+        m->tabs.push_back (std::move (main));
+
+        // MOTION DESIGNER : dessine une courbe sur un des boutons C1-C4
+        static const char* forms[] = { "SIN", "TRI", "SAW-UP", "SAW-DW", "SQR", "RND", "COS" };
+        MenuTab dsg;
+        dsg.name = "DESIGNER";
+        MenuItem dest;
+        dest.label = "Dest Knob";
+        dest.value = [this]
+        {
+            const auto& b = knobBindings[(size_t) dsgDest];
+            return "C" + juce::String (dsgDest + 1) + " " + (b.valid() ? b.name : juce::String ("-"));
+        };
+        dest.change = [this] (int d) { dsgDest = juce::jlimit (0, 3, dsgDest + d); };
+        dsg.items.push_back (dest);
+        MenuItem form;
+        form.label = "Form Type";
+        form.value = [this] { return juce::String (forms[dsgForm]); };
+        form.change = [this] (int d) { dsgForm = juce::jlimit (0, 6, dsgForm + d); };
+        dsg.items.push_back (form);
+        MenuItem len;
+        len.label = "Step Length";
+        len.value = [this] { return juce::String (dsgLen); };
+        len.change = [this] (int d) { dsgLen = juce::jlimit (1, kMaxSteps, dsgLen + d); };
+        len.coarseStep = 4;
+        dsg.items.push_back (len);
+        MenuItem mn;
+        mn.label = "Min Value (%)";
+        mn.value = [this] { return juce::String (dsgMin * 100 / 127) + "%"; };
+        mn.change = [this] (int d) { dsgMin = juce::jlimit (0, 127, dsgMin + d); };
+        mn.coarseStep = 8;
+        dsg.items.push_back (mn);
+        MenuItem mx;
+        mx.label = "Max Value (%)";
+        mx.value = [this] { return juce::String (dsgMax * 100 / 127) + "%"; };
+        mx.change = [this] (int d) { dsgMax = juce::jlimit (0, 127, dsgMax + d); };
+        mx.coarseStep = 8;
+        dsg.items.push_back (mx);
+        dsg.items.push_back (actionItem ("GENERATE (ecrire la courbe)", [this] { generateMotion(); }));
+        m->tabs.push_back (std::move (dsg));
+
+        openMenu (std::move (m), [this] { openMotionMenu(); });
+    }
+
+    void MCR7Editor::generateMotion()
+    {
+        const auto& b = knobBindings[(size_t) dsgDest];
+        if (! b.valid() || b.motionKind == Motion::None)
+        {
+            display.showPopup ("MOTION", "BOUTON NON ENREGISTRABLE");
+            return;
+        }
+        const int t = selTrack();
+        auto& clip = currentClip (t);
+        auto* lane = clip.findOrCreateLane (b.motionKind, b.motionParam, b.motionUsesInst ? selInst() : 0);
+        if (lane == nullptr)
+        {
+            display.showPopup ("MOTION", "8 LIGNES MAXIMUM");
+            return;
+        }
+
+        const int L = clip.settings.get (ClipP::StepLen);
+        juce::Random rng;
+        for (int s = 0; s < L; ++s)
+        {
+            const float ph = (float) (s % dsgLen) / (float) dsgLen;
+            float w = 0.0f;   // 0..1
+            switch (dsgForm)
+            {
+                case 0: w = 0.5f + 0.5f * std::sin (ph * juce::MathConstants<float>::twoPi); break;
+                case 1: w = 1.0f - std::abs (2.0f * ph - 1.0f); break;
+                case 2: w = ph; break;
+                case 3: w = 1.0f - ph; break;
+                case 4: w = ph < 0.5f ? 1.0f : 0.0f; break;
+                case 5: w = rng.nextFloat(); break;
+                default: w = 0.5f + 0.5f * std::cos (ph * juce::MathConstants<float>::twoPi); break;
+            }
+            const float lo = (float) b.min + (float) (b.max - b.min) * (float) dsgMin / 127.0f;
+            const float hi = (float) b.min + (float) (b.max - b.min) * (float) dsgMax / 127.0f;
+            lane->v[(size_t) s].store ((int16_t) std::lround (lo + (hi - lo) * w));
+        }
+        clip.settings.set (clipDefs, ClipP::Motion, 1);
+        display.showPopup ("MOTION DESIGNER", b.name + " : " + juce::String (L) + " PAS");
     }
 
     void MCR7Editor::openProjectMenu()

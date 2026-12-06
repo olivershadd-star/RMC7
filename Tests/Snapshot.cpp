@@ -112,6 +112,14 @@ int main()
     // CLIP
     click (*ed, "CLIP");
     snap (*ed, "7_clip");
+    click (*ed, "MULTI FX");
+    click (*ed, "SHIFT"); click (*ed, "MULTI FX");
+    snap (*ed, "8_fx_edit");
+    click (*ed, "EXIT");
+    click (*ed, "FX");
+    click (*ed, "SHIFT"); click (*ed, "MOD");
+    findDisplay (*ed)->onTabClicked (1);
+    snap (*ed, "9_motion");
     ed.reset();
     return 0;
 }

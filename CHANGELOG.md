@@ -1,5 +1,17 @@
 # Journal des versions
 
+## v0.3.0 — 2026-12-06
+Les effets et MOTION.
+- 20 MFX : SUPER FILTER, MULTI MODE FILTER, STEP FILTER, ISOLATOR, OVERDRIVE, DISTORTION, FUZZ,
+  HMS DISTORTION, SATURATOR, WARM SATURATOR, BIT CRUSHER, LOFI COMPRESS, DELAY, TAPE ECHO,
+  REVERSE DELAY, DJFX LOOPER, BPM LOOPER, SLICER, RING MODULATOR (+ THRU).
+- Un MFX par son, un par kit (sauvegardes avec eux) et un MULTI FX global sur toute la sortie.
+- Bouton MULTI FX : allume / eteint l'effet global (les loopers partent a l'allumage) ; FX PRM et FX DEPTH le pilotent.
+- Bouton FX : C1 / C2 pilotent l'effet du son ou du kit, C3 / C4 les envois Reverb et Delay.
+- MOTION : enregistrement des boutons C1-C4 pas a pas (REC + PLAY), 8 lignes par clip, Motion ON/OFF, CLEAR.
+- MOTION DESIGNER : courbes SIN, TRI, SAW-UP, SAW-DW, SQR, RND, COS sur un bouton.
+- Quelques sons ANKS recoivent un effet (ACID BASS, SYNC LEAD, WOBBLE BASS, CHIP LEAD, DARK DRONE, LASER).
+
 ## v0.2.0 — 2026-12-06
 Les sons : Tones et instruments.
 - TONE : 4 partials par son (OSC, PITCH, FILTER, FENV, AMP, AENV, LFO1, LFO2, STEP1, STEP2, EQ, RANGE).
@@ -27,7 +39,6 @@ Première version jouable.
 - Projet : sauvegarde dans le set Ableton et en fichier .mcr7 ; glisser-deposer de samples et de projets.
 
 ## Prevu
-- v0.3 : premiers MFX a fort impact (filtres, distorsions, saturations, lo-fi, delays, DJFX/BPM Looper, Slicer, Ring Mod), MOTION.
 - v0.4 : piste LOOPER avec time stretch, SCATTER, CHORD, arpegiateur, Clip Chain, banques de scenes, FIRST/LAST STEP.
 - v0.5 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP.
 - v1.0 : finitions et reglages compares a l'oreille.

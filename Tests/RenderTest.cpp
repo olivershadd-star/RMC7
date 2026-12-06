@@ -5,6 +5,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "Engine/Sequencer.h"
 #include "Core/Presets.h"
+#include "Engine/Mfx.h"
 
 using namespace mcr7;
 
@@ -226,6 +227,81 @@ int main (int argc, char** argv)
         std::printf ("pcm+vcf stress peak=%.3f nan=%d\n", pk, nanc);
         if (nanc > 0 || pk >= 1.0 || pk < 0.01) ++presetFail;
     }
+    // ---------------------------------------------------------- chaque MFX (global et sur une piste)
+    for (int mt = 1; mt < Mfx::NumTypes; ++mt)
+    {
+        for (int where = 0; where < 2; ++where)
+        {
+            Project pr;
+            MachineEngine en (pr);
+            en.prepare (sr, block);
+            auto& dc = pr.tracks[0].clips[0];
+            for (int st = 0; st < 16; st += 2) dc.drum[(size_t) st][(size_t) (st % 4 == 0 ? 0 : 1)].vel.store (110);
+            auto& bc = pr.tracks[1].clips[0];
+            for (int st = 0; st < 16; st += 3) setStep (bc, st, 36 + st, 100, 2);
+            if (where == 0) { Mfx::setType (pr.globalMfx, mt); pr.globalMfxOn.store (true); }
+            else            { Mfx::setType (pr.tracks[1].tone.mfx, mt); Mfx::setType (pr.tracks[0].kitMfx, mt); }
+
+            UiEvent pl; pl.kind = UiEvent::Play; en.push (pl);
+            juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+            double pk = 0.0, sq = 0.0; int nanc = 0; long cnt = 0;
+            for (int k = 0; k < 3 * 48000 / block; ++k)
+            {
+                if (k == 100 && (mt == Mfx::DjfxLooper || mt == Mfx::BpmLooper))
+                {
+                    // on declenche la boucle apres 1 s de musique
+                    auto& slot = where == 0 ? pr.globalMfx : pr.tracks[1].tone.mfx;
+                    Mfx::setParam (slot, mt == Mfx::DjfxLooper ? 2 : 1, 1);
+                    if (where == 1) Mfx::setParam (pr.tracks[0].kitMfx, mt == Mfx::DjfxLooper ? 2 : 1, 1);
+                }
+                b.clear(); en.process (b, m, host);
+                for (int c = 0; c < 2; ++c)
+                    for (int i = 0; i < block; ++i)
+                    {
+                        const float v = b.getSample (c, i);
+                        if (! std::isfinite (v)) ++nanc;
+                        pk = std::max (pk, (double) std::abs (v)); sq += (double) v * v; ++cnt;
+                    }
+            }
+            const double r = std::sqrt (sq / (double) cnt);
+            const bool okm = nanc == 0 && pk < 0.999 && r > 0.003;
+            if (! okm) ++presetFail;
+            std::printf ("  MFX %-18s %s peak=%.3f rms=%.4f %s\n", Mfx::info (mt).name, where == 0 ? "global" : "piste ",
+                         pk, r, okm ? "" : "<-- A VERIFIER");
+        }
+    }
+
+    // ---------------------------------------------------------- MOTION
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        auto& bc = pr.tracks[1].clips[0];
+        for (int st = 0; st < 16; ++st) setStep (bc, st, 40, 100, 2);
+        auto* lane = bc.findOrCreateLane (Motion::ToneCommon, ToneP::CutoffOfs, 0);
+        for (int st = 0; st < 16; ++st) lane->v[(size_t) st].store ((int16_t) (st * 4 - 30));
+        UiEvent pl; pl.kind = UiEvent::Play; en.push (pl);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        std::vector<int> seen;
+        for (int k = 0; k < 2 * 48000 / block; ++k)
+        {
+            b.clear(); en.process (b, m, host);
+            const int v = pr.tracks[1].tone.common.get (ToneP::CutoffOfs);
+            if (seen.empty() || seen.back() != v) seen.push_back (v);
+        }
+        std::printf ("motion : %d valeurs differentes vues (cutoff offset)\n", (int) seen.size());
+        if (seen.size() < 8) ++presetFail;
+
+        const juce::File f = juce::File ("/tmp/motion_test.mcr7");
+        pr.saveToFile (f);
+        Project back;
+        back.loadFromFile (f);
+        const bool okMotion = back.tracks[1].clips[0].motion[0].kind.load() == Motion::ToneCommon
+                           && back.tracks[1].clips[0].motion[0].v[5].load() == (int16_t) (5 * 4 - 30);
+        std::printf ("motion save/load=%s\n", okMotion ? "OK" : "ECHEC");
+        if (! okMotion) ++presetFail;
+    }
+
     std::printf ("sons a verifier : %d\n", presetFail);
 
     const bool pass = presetFail == 0 && bad == 0 && peak > 0.05 && peak <= 1.0 && rms > 0.01 && ok

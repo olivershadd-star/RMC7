@@ -80,10 +80,52 @@ namespace mcr7
         }
     };
 
+    // ---------------------------------------------------------------- MFX (un emplacement d'effet)
+    struct MfxSlot
+    {
+        std::atomic<int> type { 0 };
+        std::array<std::atomic<int>, kMfxParams> p;
+
+        MfxSlot() { for (auto& x : p) x.store (0); }
+        int get (int i) const noexcept { return p[(size_t) i].load (std::memory_order_relaxed); }
+        void copyFrom (const MfxSlot& o) noexcept
+        {
+            type.store (o.type.load());
+            for (int i = 0; i < kMfxParams; ++i) p[(size_t) i].store (o.get (i));
+        }
+    };
+
+    // ---------------------------------------------------------------- MOTION (mouvements de boutons par pas)
+    namespace Motion
+    {
+        // cible d'une ligne de MOTION
+        enum Kind { None, ToneCommon, TrackMix, DrumInst, ToneMfx, KitMfx };
+        constexpr int16_t kEmpty = -32768;
+    }
+
+    struct MotionLane
+    {
+        std::atomic<int> kind { Motion::None };
+        std::atomic<int> param { 0 };
+        std::atomic<int> inst { 0 };
+        std::array<std::atomic<int16_t>, kMaxSteps> v;
+
+        void clear() noexcept
+        {
+            kind.store (Motion::None);
+            param.store (0);
+            inst.store (0);
+            for (auto& x : v) x.store (Motion::kEmpty, std::memory_order_relaxed);
+        }
+    };
+
     // ---------------------------------------------------------------- Clip
     struct Clip
     {
         ParamBlock<ClipP::Count> settings;
+        std::array<MotionLane, kMotionLanes> motion;
+        bool hasMotion() const noexcept;
+        MotionLane* findOrCreateLane (int kind, int param, int inst) noexcept;
         std::array<ToneStep, kMaxSteps> tone;
         std::array<std::array<DrumCell, kDrumInsts>, kMaxSteps> drum;
 
@@ -115,6 +157,7 @@ namespace mcr7
         ParamBlock<ToneP::Count> common;
         std::array<ParamBlock<PartialP::Count>, kNumPartials> partials;
         std::array<std::atomic<SampleData*>, kNumPartials> pcm;   // sample du partial (OSC Type PCM)
+        MfxSlot mfx;                                               // MULTI FX du son
         juce::String name { "INIT TONE" };                       // thread de l'interface
 
         void reset();
@@ -129,6 +172,7 @@ namespace mcr7
         std::atomic<int> type { Choices::TrackTone };
         ParamBlock<TrackP::Count> mix;
         ToneData tone;
+        MfxSlot kitMfx;                                            // MULTI FX du kit
         juce::String kitName { "KIT" };
         std::array<DrumInst, kDrumInsts> insts;
         std::array<Clip, kClipsPerTrack> clips;
@@ -149,6 +193,8 @@ namespace mcr7
 
         std::array<Track, kNumTracks> tracks;
         ParamBlock<GlobalP::Count> global;
+        MfxSlot globalMfx;                          // MULTI FX global (bouton MULTI FX)
+        std::atomic<bool> globalMfxOn { false };
         juce::String name { "INIT PROJECT" };
 
         void reset();

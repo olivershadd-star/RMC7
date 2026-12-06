@@ -1,16 +1,12 @@
-## MCR7 v0.2.0 — les sons
+## MCR7 v0.3.0 — les effets et MOTION
 
-**Télécharge le fichier `MCR7-v0.2.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.3.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-**Synthé (piste TONE)**
-- 4 partials par son, avec STRUCTURE SYNC / RING / XMOD / XMOD2
-- Oscillateur PCM : glisse un WAV sur la machine, il devient un oscillateur
-- Filtres VCF TYPE-JP / TYPE-M / TYPE-P, enveloppes Roland, 2 LFO, 2 Step LFO, Unison, MATRIX
-- 30 sons ANKS : SHIFT + SOUND → LIBRARY
+**20 effets qui sculptent le son**
+- Filtres (SUPER FILTER, STEP FILTER, ISOLATOR…), distorsions et saturations, BIT CRUSHER, LOFI COMPRESS
+- DELAY, TAPE ECHO, REVERSE DELAY, et la répétition : DJFX LOOPER, BPM LOOPER, SLICER, RING MODULATOR
+- Un effet par son, un par kit, et un global : **MULTI FX** l'allume, **FX PRM / FX DEPTH** le jouent
 
-**Batterie (piste DRUM)**
-- 3 couches de samples par instrument avec fondu de vélocité
-- Enveloppes de pitch, filtre et ampli, Voice et Env Mode
-- Kit ANKS de 16 sons, sauvegarde de tes kits
-
-Livré sans banque de sons commerciale : les sons ANKS sont fabriqués par synthèse, le reste vient de tes samples.
+**MOTION**
+- REC + PLAY, tourne C1-C4 : les mouvements sont enregistrés pas à pas
+- SHIFT + MOD : MOTION DESIGNER (courbes SIN, TRI, SAW, SQR, RND, COS) et effacement

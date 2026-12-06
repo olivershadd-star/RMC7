@@ -30,6 +30,10 @@ namespace mcr7
             v->assign ((size_t) maxBlockSize, 0.0f);
 
         fx.prepare (sr, maxBlockSize);
+        for (auto& m : trackMfx) m.prepare (sr);
+        masterMfx.prepare (sr);
+        scratchL.assign ((size_t) maxBlockSize, 0.0f);
+        scratchR.assign ((size_t) maxBlockSize, 0.0f);
         for (auto& pe : pending) pe.used = false;
     }
 
@@ -342,7 +346,11 @@ namespace mcr7
 
                 const int idx = mapStep (t, clip, k);
                 if (baseInRange)
+                {
                     playStep[(size_t) t].store (idx);
+                    if (clip.settings.get (ClipP::Motion) == 1)
+                        applyMotion (t, clip, idx);
+                }
 
                 if (! drum)
                 {
@@ -399,6 +407,39 @@ namespace mcr7
             const int s = pe.ppq < r0 ? base : toSample (pe.ppq);
             if (pe.off) events.push_back ({ s, 0, pe.track, pe.a, 0, pe.drum });
             else        events.push_back ({ s, 1, pe.track, pe.a, pe.b, true });
+        }
+    }
+
+    void MachineEngine::applyMotion (int t, const Clip& clip, int step)
+    {
+        auto& tr = project.tracks[(size_t) t];
+        for (const auto& lane : clip.motion)
+        {
+            const int kind = lane.kind.load (std::memory_order_relaxed);
+            if (kind == Motion::None) continue;
+            const int v = lane.v[(size_t) step].load (std::memory_order_relaxed);
+            if (v == Motion::kEmpty) continue;
+            const int prm = lane.param.load (std::memory_order_relaxed);
+
+            switch (kind)
+            {
+                case Motion::ToneCommon:
+                    if (juce::isPositiveAndBelow (prm, (int) ToneP::Count)) tr.tone.set (prm, v);
+                    break;
+                case Motion::TrackMix:
+                    if (juce::isPositiveAndBelow (prm, (int) TrackP::Count)) tr.mix.set (trackDefs, prm, v);
+                    break;
+                case Motion::DrumInst:
+                {
+                    const int inst = lane.inst.load (std::memory_order_relaxed);
+                    if (juce::isPositiveAndBelow (prm, (int) DrumP::Count) && juce::isPositiveAndBelow (inst, kDrumInsts))
+                        tr.insts[(size_t) inst].p.set (drumDefs, prm, v);
+                    break;
+                }
+                case Motion::ToneMfx: Mfx::setParam (tr.tone.mfx, prm, v); break;
+                case Motion::KitMfx:  Mfx::setParam (tr.kitMfx, prm, v); break;
+                default: break;
+            }
         }
     }
 
@@ -550,6 +591,14 @@ namespace mcr7
         }
         renderAll (cursor, n - cursor);
 
+        // ---- MFX de chaque piste (celui du son ou celui du kit)
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            const auto& tr = project.tracks[(size_t) t];
+            const auto& slot = tr.type.load() == Choices::TrackDrum ? tr.kitMfx : tr.tone.mfx;
+            trackMfx[(size_t) t].process (busL[(size_t) t].data(), busR[(size_t) t].data(), n, slot, bpm, p0, spq);
+        }
+
         // ---- mixage des pistes
         for (auto* v : { &revL, &revR, &dlyL, &dlyR, &mixL, &mixR })
             std::fill_n (v->begin(), n, 0.0f);
@@ -581,6 +630,25 @@ namespace mcr7
         }
 
         fx.process (revL.data(), revR.data(), dlyL.data(), dlyR.data(), mixL.data(), mixR.data(), n);
+
+        // ---- MULTI FX global (bouton MULTI FX), sur toute la sortie
+        if (project.globalMfxOn.load())
+            masterMfx.process (mixL.data(), mixR.data(), n, project.globalMfx, bpm, p0, spq);
+        else
+        {
+            // eteint : les loopers continuent d'ecouter pour repartir de ce qui vient de passer
+            const int gt = project.globalMfx.type.load();
+            if (gt == Mfx::DjfxLooper || gt == Mfx::BpmLooper)
+            {
+                if ((int) scratchL.size() < n) { scratchL.resize ((size_t) n); scratchR.resize ((size_t) n); }
+                std::copy_n (mixL.begin(), n, scratchL.begin());
+                std::copy_n (mixR.begin(), n, scratchR.begin());
+                MfxSlot off;
+                off.copyFrom (project.globalMfx);
+                off.p[(size_t) (gt == Mfx::DjfxLooper ? 2 : 1)].store (0);   // Loop OFF
+                masterMfx.process (scratchL.data(), scratchR.data(), n, off, bpm, p0, spq);
+            }
+        }
 
         // ---- sortie
         const float pl = (float) project.global.get (GlobalP::ProjLevel) / 100.0f;

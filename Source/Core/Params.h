@@ -35,6 +35,8 @@ namespace mcr7
     constexpr int kNumLayers     = 3;  // couches (WMT) par instrument de batterie
     constexpr int kMatrixSlots   = 4;
     constexpr int kStepLfoSteps  = 16;
+    constexpr int kMfxParams     = 10;
+    constexpr int kMotionLanes   = 8;
 
     // --------------------------------------------------------------- TONE : reglages communs
     namespace ToneP
@@ -149,7 +151,7 @@ namespace mcr7
     // --------------------------------------------------------------- CLIP (reglages du clip)
     namespace ClipP
     {
-        enum : int { StepLen, Scale, Mode, Shuffle, Transpose, Count };
+        enum : int { StepLen, Scale, Mode, Shuffle, Transpose, Motion, Count };
     }
 
     // --------------------------------------------------------------- GLOBAL (projet + effets)

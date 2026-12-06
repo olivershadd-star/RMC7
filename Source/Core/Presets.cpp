@@ -1,4 +1,5 @@
 #include "Presets.h"
+#include "Engine/Mfx.h"
 
 namespace mcr7
 {
@@ -70,6 +71,13 @@ namespace mcr7
                 return *this;
             }
 
+            Ed& mfx (int type, std::initializer_list<std::pair<int, int>> values = {})
+            {
+                Mfx::setType (t.mfx, type);
+                for (auto& [i, v] : values) Mfx::setParam (t.mfx, i, v);
+                return *this;
+            }
+
             Ed& steps (int partial, int note, int filter, int amp, std::initializer_list<int> values, int curve = 0)
             {
                 p (partial, S1Len, (int) values.size()); p (partial, S1Note, note);
@@ -95,6 +103,7 @@ namespace mcr7
             { "ACID BASS", "BASS", [] (Ed& e) {
                 e.c (ToneP::MonoPoly, 0).c (ToneP::Octave, -1).c (ToneP::PortaSw, 1).c (ToneP::PortaTime, 180);
                 e.va (0, WSaw).vcf (0, VcfM, 380, 760).fenv (0, 42, 0, 330, 0, 200).amp (0, 0, 420, 820, 120);
+                e.mfx (Mfx::Overdrive, { { 0, 45 }, { 1, 80 } });
             } },
             { "SUB BASS", "BASS", [] (Ed& e) {
                 e.c (ToneP::MonoPoly, 0).c (ToneP::Octave, -1);
@@ -125,6 +134,7 @@ namespace mcr7
                 e.c (ToneP::MonoPoly, 0).c (ToneP::Octave, -1);
                 e.va (0, WSaw).vcf (0, VcfM, 360, 620).lfo1Sync (0, LTri, 5, 0, 45).amp (0, 0, 500, 1023, 140);
                 e.va (1, WSqr).p (1, Coarse, -12).p (1, AmpLevel, 70).flt (1, FLpf, 520, 0).amp (1, 0, 500, 1023, 140);
+                e.mfx (Mfx::Saturator, { { 0, 50 } });
             } },
 
             // ------------------------------------------------------------ LEAD
@@ -141,6 +151,7 @@ namespace mcr7
                 e.va (0, WSaw).p (0, AmpLevel, 0).amp (0, 0, 500, 1023, 280);
                 e.va (1, WSaw).p (1, Coarse, 12).p (1, PenvDepth, 12).p (1, PenvL1, 300).p (1, PenvT2, 600).p (1, PenvL2, -100)
                  .p (1, PenvL3, -100).flt (1, FLpf, 820, 200).amp (1, 0, 500, 1023, 280);
+                e.mfx (Mfx::Distortion, { { 0, 40 }, { 1, 70 } });
             } },
             { "RING LEAD", "LEAD", [] (Ed& e) {
                 e.c (ToneP::Struct12, StructRing).c (ToneP::Ring12, 110);
@@ -158,6 +169,7 @@ namespace mcr7
                 e.va (0, WSqr, 90).flt (0, FOff, 1023, 0).amp (0, 0, 250, 800, 120);
                 e.steps (0, 2, 0, 0, { 0, 12, 21, 36 });   // petit arpege : 0, +4, +7, +12 demi-tons
                 e.p (0, S1Pitch, 63);
+                e.mfx (Mfx::BitCrusher, { { 0, 40 }, { 1, 10 } });
             } },
 
             // ------------------------------------------------------------ PAD
@@ -190,6 +202,7 @@ namespace mcr7
                 e.va (0, WSaw).p (0, Coarse, -12).vcf (0, VcfM, 380, 500).lfo1 (0, LSin, 120, 0, 18).amp (0, 700, 600, 1023, 800);
                 e.va (1, WSaw).p (1, Fine, 11).vcf (1, VcfM, 380, 500).lfo1 (1, LSin, 140, 0, 18).amp (1, 700, 600, 1023, 800);
                 e.va (2, WSqr).p (2, Coarse, 7).p (2, AmpLevel, 50).flt (2, FLpf, 500, 0).amp (2, 800, 600, 1023, 800);
+                e.mfx (Mfx::TapeEcho, { { 5, 45 } });
             } },
 
             // ------------------------------------------------------------ KEYS / PLUCK
@@ -227,6 +240,7 @@ namespace mcr7
                 e.va (0, WSin).p (0, AmpLevel, 0).p (0, PenvDepth, 12).p (0, PenvL0, 511).p (0, PenvL1, 511).p (0, PenvT2, 300)
                  .p (0, PenvL2, -400).p (0, PenvL3, -400).amp (0, 0, 400, 0, 150);
                 e.va (1, WSaw).flt (1, FLpf, 860, 400).amp (1, 0, 400, 0, 150);
+                e.mfx (Mfx::Delay, { { 3, 55 }, { 5, 40 } });
             } },
             { "RISER", "FX", [] (Ed& e) {
                 e.on (0).p (0, OscType, OscNoise).flt (0, FBpf, 300, 500).fenv (0, 63, 760, 0, 1023, 300).amp (0, 700, 0, 1023, 300);

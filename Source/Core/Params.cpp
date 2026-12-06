@@ -292,6 +292,7 @@ namespace mcr7
         { "mode",      "Mode",        "CLIP",   0,   4,  0, Fmt::Choice, modes },
         { "shuffle",   "Shuffle",     "CLIP", -50,  50,  0, Fmt::Signed },
         { "transpose", "Transpose",   "CLIP", -12,  12,  0, Fmt::Signed },
+        { "motion",    "Motion",      "CLIP",   0,   1,  1, Fmt::Choice, offOn },
     };
 
     const ParamDef globalDefs[GlobalP::Count] =
