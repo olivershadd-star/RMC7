@@ -56,7 +56,7 @@ La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran d
 
 ---
 
-## Ce que contient la machine (v0.6)
+## Ce que contient la machine (v0.7)
 
 **Piste TONE : le synthé, organisé comme ZEN-Core**
 - Jusqu'à **4 partials** par son. Chacun a son oscillateur (VA 9 formes, SuperSAW, NOISE ou **PCM** avec ton propre sample), son pitch, son filtre, son ampli, 2 LFO, 2 Step LFO et un EQ.
@@ -90,7 +90,9 @@ La façade reprend celle du MC-101, bouton pour bouton. Au-dessus, un **écran d
 - Glisse un WAV sur la machine pour le charger dans le clip en cours : la longueur en mesures est devinée.
 - Chaque boucle enregistrée est gardée en WAV 24 bits dans `Documents/MCR7/Loops` (nom = projet, piste, tempo, mesures).
 - SHIFT + SOUND : LOOPER EDIT (source, longueur, charger, effacer, ouvrir le dossier des boucles, MFX).
-- La boucle suit le tempo comme une bande : si le tempo change, sa hauteur change aussi.
+- **Play Mode** : STRETCH (par défaut) garde la hauteur quand le tempo change ; TAPE fait comme une bande (la hauteur suit le tempo). **Pitch** transpose la boucle de -12 à +12 demi-tons en STRETCH.
+- **Rec Mode** : OVERDUB (par défaut) enregistre par-dessus la boucle existante, REPLACE la remplace.
+- **SLICE** : coupe la boucle en 16 tranches posées sur les pads d'une autre piste (qui devient DRUM), avec le motif qui la rejoue. Tu peux ensuite déplacer, couper ou répéter les tranches dans le SEQ. Les tranches sont aussi gardées en WAV dans `Documents/MCR7/Loops/Slices`.
 
 **SCENES** : appuie deux fois sur **CLIP**, les pads deviennent 16 scènes. **SHIFT + pad** mémorise les clips en cours et le tempo, **pad** rappelle la scène à la mesure suivante. **SHIFT + CLIP** (en mode SCENE) : **SCENE CHAIN** joue les scènes à la suite (de Start à End), chacune pendant son nombre de mesures. C'est le mode morceau.
 

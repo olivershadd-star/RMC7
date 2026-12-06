@@ -114,6 +114,8 @@ namespace mcr7
         enum Modes    { MFwd, MRev, MFwdRev, MInv, MRnd };
         enum TrackType{ TrackTone, TrackDrum, TrackLooper };
         enum LoopSrc { LoopResample, LoopInput };
+        enum LoopRecModes { LoopOverdub, LoopReplace };
+        enum LoopPlayModes { LoopTape, LoopStretch };
         enum VoiceModes { VoiceMulti, VoiceSingle };
         enum EnvModes { EnvNoSus, EnvSustain };
         enum ArpStyles { ArpUp, ArpDown, ArpUpDown, ArpRandom, ArpPlayed };
@@ -153,7 +155,7 @@ namespace mcr7
             ScatterSw,                                        // la piste passe dans le SCATTER
             ArpSw, ArpStyle, ArpRate, ArpOct, ArpGate,        // arpegiateur (pistes de synthe)
             ChordSw, ChordType, ChordInv,                     // accords (pistes de synthe)
-            LoopSrc,                                          // piste LOOPER : source d'enregistrement
+            LoopSrc, LoopRecMode,                             // piste LOOPER : source, overdub / remplacement
             Count
         };
     }
@@ -161,7 +163,7 @@ namespace mcr7
     // --------------------------------------------------------------- CLIP (reglages du clip)
     namespace ClipP
     {
-        enum : int { StepLen, Scale, Mode, Shuffle, Transpose, Motion, FirstStep, LoopBars, Count };
+        enum : int { StepLen, Scale, Mode, Shuffle, Transpose, Motion, FirstStep, LoopBars, LoopPlay, LoopPitch, Count };
     }
 
     // --------------------------------------------------------------- GLOBAL (projet + effets)

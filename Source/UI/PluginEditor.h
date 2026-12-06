@@ -108,6 +108,7 @@ namespace mcr7::ui
         void finishLoopRecording();
         void chooseLoopFile();
         void exportLoop (int t, int c);
+        void sliceLoop (int t, int target);
         void openStepRange();
         void scatterPad (int pad);
         void openRecSetting();

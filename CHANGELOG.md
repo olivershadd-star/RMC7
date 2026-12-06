@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v0.7.0 — 2026-12-06
+LOOPER complet.
+- Time stretch (Play Mode STRETCH, par defaut) : la boucle suit le tempo sans changer de hauteur (WSOLA).
+  TAPE garde l'ancien comportement (la hauteur suit le tempo).
+- Pitch de la boucle : -12 a +12 demi-tons.
+- OVERDUB (par defaut) : REC sur une boucle existante enregistre par-dessus ; REPLACE la remplace.
+- Les boucles enregistrees a partir d'une mesure quelconque restent en phase avec le morceau.
+- SLICE : 16 tranches sur les pads d'une piste DRUM + motif qui rejoue la boucle (tranches sauvees en WAV).
+
 ## v0.6.0 — 2026-12-06
 Boucles et morceau.
 - Piste LOOPER : enregistre la sortie (RESAMPLE) ou l'entree audio (INPUT) sur 1 a 16 mesures, calee sur le tempo,
@@ -72,7 +81,6 @@ Première version jouable.
 - Projet : sauvegarde dans le set Ableton et en fichier .mcr7 ; glisser-deposer de samples et de projets.
 
 ## Prevu
-- v0.7 : time stretch des boucles (tempo change sans changer la hauteur), overdub, decoupe en pads.
 - v0.8 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP, son par clip (Sound Src CLIP).
 - v1.0 : finitions et reglages compares a l'oreille.
 - v2.0 : version 8 pistes.

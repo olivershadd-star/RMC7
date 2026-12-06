@@ -45,6 +45,8 @@ namespace mcr7
         }
         inL.assign ((size_t) maxBlockSize, 0.0f);
         inR.assign ((size_t) maxBlockSize, 0.0f);
+        tapL.assign ((size_t) maxBlockSize, 0.0f);
+        tapR.assign ((size_t) maxBlockSize, 0.0f);
         scratchR.assign ((size_t) maxBlockSize, 0.0f);
         for (auto& pe : pending) pe.used = false;
     }
@@ -117,16 +119,18 @@ namespace mcr7
     // ------------------------------------------------------------------ LOOPER
     void MachineEngine::renderLoopers (double p0, double spq, int n)
     {
+        tapValid = false;
         if (! running) return;
         for (int t = 0; t < kNumTracks; ++t)
         {
             auto& tr = project.tracks[(size_t) t];
             if (tr.type.load() != Choices::TrackLooper || ! tr.running.load()) continue;
             const int c = tr.currentClip.load();
-            if (loopState.load() == LoopRecording && loopTrack.load() == t && loopClip.load() == c) continue;
             const auto& clip = tr.clips[(size_t) c];
             const auto* smp = clip.loop.load();
-            if (smp == nullptr) continue;
+            const bool recHere = loopState.load() == LoopRecording && loopTrack.load() == t && loopClip.load() == c;
+            // en REPLACE, la boucle se tait pendant l'enregistrement ; en OVERDUB elle continue
+            if (smp == nullptr || (recHere && tr.mix.get (TrackP::LoopRecMode) == Choices::LoopReplace)) continue;
 
             const int N = smp->buffer.getNumSamples();
             if (N < 2) continue;
@@ -136,16 +140,98 @@ namespace mcr7
             const double lenQ = 4.0 * juce::jmax (1, clip.settings.get (ClipP::LoopBars));
             float* bL = busL[(size_t) t].data();
             float* bR = busR[(size_t) t].data();
-            for (int i = 0; i < n; ++i)
+            auto srcPos = [&] (int i)
             {
                 const double ppq = p0 + i / spq;
                 const double ph = ppq - std::floor (ppq / lenQ) * lenQ;
-                const double pos = ph / lenQ * N;
-                int i0 = juce::jlimit (0, N - 1, (int) pos);
+                return ph / lenQ * N;
+            };
+            auto readAt = [&] (double pos, float& l, float& r)
+            {
+                pos = pos - std::floor (pos / N) * N;
+                const int i0 = juce::jlimit (0, N - 1, (int) pos);
                 const int i1 = (i0 + 1) % N;
                 const float fr = (float) (pos - i0);
-                bL[i] += sL[i0] + fr * (sL[i1] - sL[i0]);
-                bR[i] += sR[i0] + fr * (sR[i1] - sR[i0]);
+                l = sL[i0] + fr * (sL[i1] - sL[i0]);
+                r = sR[i0] + fr * (sR[i1] - sR[i0]);
+            };
+
+            if (clip.settings.get (ClipP::LoopPlay) == Choices::LoopTape)
+            {
+                // TAPE : la vitesse suit le tempo (la hauteur aussi)
+                for (int i = 0; i < n; ++i)
+                {
+                    float l, r;
+                    readAt (srcPos (i), l, r);
+                    bL[i] += l; bR[i] += r;
+                }
+            }
+            else
+            {
+                // STRETCH : grains qui se chevauchent ; la position suit le tempo,
+                // la vitesse de lecture des grains garde la hauteur d'origine (+ PITCH)
+                auto& st = stretch[(size_t) t];
+                const int G = juce::jmax (256, (int) (0.046 * sr));
+                const int H = G / 2;
+                const double rate = smp->sampleRate / sr * std::pow (2.0, clip.settings.get (ClipP::LoopPitch) / 12.0);
+                for (int i = 0; i < n; ++i)
+                {
+                    if (st.counter <= 0)
+                    {
+                        // WSOLA : le nouveau grain part pres de la position voulue, decale pour
+                        // ressembler au mieux a la suite du grain en cours (pas de dephasage)
+                        auto& g = st.g[(size_t) st.next];
+                        const auto& old = st.g[(size_t) (st.next ^ 1)];
+                        double target = srcPos (i);
+                        if (old.active)
+                        {
+                            const int W = juce::jmin (N / 4, (int) (0.010 * sr));
+                            const int L = 192;
+                            auto mono = [&] (double pos)
+                            {
+                                pos = pos - std::floor (pos / N) * N;
+                                const int k = juce::jlimit (0, N - 1, (int) pos);
+                                return sL[k] + sR[k];
+                            };
+                            double best = -1.0e30, bestD = 0.0;
+                            for (int d = -W; d <= W; d += 3)
+                            {
+                                double acc = 0.0;
+                                for (int k = 0; k < L; k += 2)
+                                    acc += (double) mono (old.pos + k * rate) * (double) mono (target + d + k * rate);
+                                if (acc > best) { best = acc; bestD = d; }
+                            }
+                            target += bestD;
+                        }
+                        g.pos = target;
+                        g.age = 0;
+                        g.active = true;
+                        st.next ^= 1;
+                        st.counter = H;
+                    }
+                    --st.counter;
+                    float l = 0.0f, r = 0.0f;
+                    for (auto& g : st.g)
+                    {
+                        if (! g.active) continue;
+                        const float w = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) g.age / (float) G);
+                        float gl, gr;
+                        readAt (g.pos, gl, gr);
+                        l += w * gl; r += w * gr;
+                        g.pos += rate;
+                        if (++g.age >= G) g.active = false;
+                    }
+                    bL[i] += l; bR[i] += r;
+                }
+            }
+
+            if (recHere)
+            {
+                // copie de la boucle qui joue : l'overdub sur l'entree audio l'ajoute a l'enregistrement
+                if ((int) tapL.size() < n) { tapL.resize ((size_t) n); tapR.resize ((size_t) n); }
+                std::copy_n (bL, n, tapL.begin());
+                std::copy_n (bR, n, tapR.begin());
+                tapValid = true;
             }
         }
     }
@@ -859,6 +945,8 @@ namespace mcr7
                 const int bars = juce::jmax (1, lt.clips[(size_t) loopClip.load()].settings.get (ClipP::LoopBars));
                 recLen = juce::jlimit (1, (int) recL.size(), (int) std::lround (bars * 4.0 * spq));
                 recPos = -juce::jlimit (0, n, (int) ((bar - p0) * spq));   // negatif : debut plus loin dans ce bloc
+                const double lenQ = 4.0 * bars;
+                recPhase = (bar - std::floor (bar / lenQ) * lenQ) / lenQ;   // ou commence la boucle dans son cycle
                 loopState.store (LoopRecording);
             }
             if (loopState.load() == LoopRecording && ! running)
@@ -1019,11 +1107,15 @@ namespace mcr7
         {
             const bool input = project.tracks[(size_t) loopTrack.load()].mix.get (TrackP::LoopSrc) == Choices::LoopInput;
             const bool haveIn = input && inN >= n;
+            const bool addTap = input && tapValid;   // OVERDUB sur l'entree : garde la boucle existante
             for (int i = 0; i < n && recPos < recLen; ++i, ++recPos)
             {
                 if (recPos < 0) continue;
-                recL[(size_t) recPos] = input ? (haveIn ? inL[(size_t) i] : 0.0f) : mixL[(size_t) i] * master;
-                recR[(size_t) recPos] = input ? (haveIn ? inR[(size_t) i] : 0.0f) : mixR[(size_t) i] * master;
+                float l = input ? (haveIn ? inL[(size_t) i] : 0.0f) : mixL[(size_t) i] * master;
+                float r = input ? (haveIn ? inR[(size_t) i] : 0.0f) : mixR[(size_t) i] * master;
+                if (addTap) { l += tapL[(size_t) i]; r += tapR[(size_t) i]; }
+                recL[(size_t) recPos] = l;
+                recR[(size_t) recPos] = r;
             }
             loopProgress.store ((float) juce::jmax (0, recPos) / (float) juce::jmax (1, recLen));
             if (recPos >= recLen)

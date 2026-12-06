@@ -1,9 +1,8 @@
-## MCR7 v0.6.0 — LOOPER et scènes
+## MCR7 v0.7.0 — LOOPER : time stretch, overdub, découpe
 
-**Télécharge le fichier `MCR7-v0.6.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.7.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-- **Piste LOOPER** (TRACK SEL EDIT → Type LOOPER) : VALUE choisit la longueur (1 à 16 mesures), REC enregistre la sortie de la machine ou l'entrée audio à partir de la mesure suivante
-- Chaque boucle est gardée en **WAV 24 bits** dans `Documents/MCR7/Loops` : idéal pour se faire une banque de loops
-- Glisse un WAV sur une piste LOOPER pour le jouer calé sur le tempo
-- **16 scènes** : CLIP deux fois, SHIFT + pad pour mémoriser, pad pour rappeler
-- **SCENE CHAIN** (SHIFT + CLIP en mode scène) : les scènes s'enchaînent toutes seules, c'est le mode morceau
+- **Time stretch** : une boucle suit le tempo sans changer de hauteur (Play Mode STRETCH). TAPE fait comme une bande
+- **Pitch** de la boucle de -12 à +12 demi-tons
+- **Overdub** : REC sur une boucle existante enregistre par-dessus (Rec Mode REPLACE pour la remplacer)
+- **SLICE** (LOOPER EDIT) : la boucle coupée en 16 tranches sur les pads d'une piste batterie, avec le motif qui la rejoue

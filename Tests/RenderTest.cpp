@@ -425,6 +425,7 @@ int main (int argc, char** argv)
         for (int t = 1; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
         pr.tracks[3].type.store (Choices::TrackLooper);
         pr.tracks[3].clips[0].settings.set (clipDefs, ClipP::LoopBars, 1);
+        pr.tracks[3].clips[0].settings.set (clipDefs, ClipP::LoopPlay, Choices::LoopTape);
         pr.tracks[3].running.store (true);
 
         UiEvent e; e.kind = UiEvent::Play; en.push (e);
@@ -491,6 +492,52 @@ int main (int argc, char** argv)
                          && back.scenes[1].clip[2].load() == -1 && ! back.scenes[2].used.load();
         std::printf ("scene chain : %s-> %s, sauvegarde=%s\n", order.toRawUTF8(), chainOk ? "OK" : "ECHEC", saveOk ? "OK" : "ECHEC");
         if (! chainOk || ! saveOk) ++presetFail;
+    }
+
+    // ---------------------------------------------------------- LOOPER : TAPE / STRETCH / PITCH
+    {
+        auto freqOf = [&] (int playMode, int pitch)
+        {
+            Project pr;
+            MachineEngine en (pr);
+            en.prepare (sr, block);
+            for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (t == 3);
+            pr.tracks[3].type.store (Choices::TrackLooper);
+            pr.tracks[3].mix.set (trackDefs, TrackP::RevSend, 0);
+            auto smp = std::make_unique<SampleData>();
+            const int N = 96000;   // 1 mesure a 120 BPM
+            smp->buffer.setSize (2, N);
+            for (int i = 0; i < N; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    smp->buffer.setSample (ch, i, 0.3f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / sr));
+            smp->sampleRate = sr;
+            auto& c = pr.tracks[3].clips[0];
+            c.loop.store (pr.adoptLoop (std::move (smp)));
+            c.settings.set (clipDefs, ClipP::LoopBars, 1);
+            c.settings.set (clipDefs, ClipP::LoopPlay, playMode);
+            c.settings.set (clipDefs, ClipP::LoopPitch, pitch);
+            pr.global.set (globalDefs, GlobalP::Bpm, 90);
+            UiEvent e; e.kind = UiEvent::Play; en.push (e);
+            juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+            int crossings = 0; float prev = 0.0f; int total = 0;
+            for (int k = 0; k < 200; ++k)
+            {
+                b.clear(); en.process (b, m, host);
+                if (k < 50) continue;
+                for (int i = 0; i < block; ++i)
+                {
+                    const float x = b.getSample (0, i);
+                    if (prev <= 0.0f && x > 0.0f) ++crossings;
+                    prev = x; ++total;
+                }
+            }
+            return crossings * sr / total;
+        };
+        const double fTape = freqOf (Choices::LoopTape, 0);
+        const double fStr  = freqOf (Choices::LoopStretch, 0);
+        const double fUp   = freqOf (Choices::LoopStretch, 12);
+        std::printf ("looper 440 Hz a 90 BPM : TAPE=%.0f Hz (attendu 330), STRETCH=%.0f Hz (440), PITCH +12=%.0f Hz (880)\n", fTape, fStr, fUp);
+        if (std::abs (fTape - 330) > 6 || std::abs (fStr - 440) > 8 || std::abs (fUp - 880) > 16) ++presetFail;
     }
 
     std::printf ("sons a verifier : %d\n", presetFail);

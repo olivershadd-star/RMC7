@@ -12,6 +12,20 @@ namespace mcr7::ui
             return juce::MidiMessage::getMidiNoteName (n, true, true, 4);
         }
 
+        bool writeWav (const juce::File& file, const juce::AudioBuffer<float>& buf, double sampleRate)
+        {
+            juce::WavAudioFormat wav;
+            if (auto out = file.createOutputStream())
+            {
+                std::unique_ptr<juce::OutputStream> os (out.release());
+                auto opts = juce::AudioFormatWriterOptions().withSampleRate (sampleRate)
+                                .withNumChannels (buf.getNumChannels()).withBitsPerSample (24);
+                if (auto writer = wav.createWriterFor (os, opts))
+                    return writer->writeFromAudioSampleBuffer (buf, 0, buf.getNumSamples());
+            }
+            return false;
+        }
+
         const char* trackTypeName (int type) { return type == Choices::TrackDrum ? "DRUM" : (type == Choices::TrackLooper ? "LOOPER" : "TONE"); }
 
         juce::String two (int n) { return juce::String (n).paddedLeft ('0', 2); }
@@ -160,7 +174,9 @@ namespace mcr7::ui
                     e.kind = UiEvent::LoopRec;
                     e.a = (int16_t) tr.currentClip.load();
                     const int bars = tr.clips[(size_t) tr.currentClip.load()].settings.get (ClipP::LoopBars);
-                    popup ("LOOPER REC", juce::String (bars) + (bars > 1 ? " MESURES" : " MESURE")
+                    const bool od = tr.clips[(size_t) tr.currentClip.load()].loop.load() != nullptr
+                                 && tr.mix.get (TrackP::LoopRecMode) == Choices::LoopOverdub;
+                    popup (od ? "LOOPER OVERDUB" : "LOOPER REC", juce::String (bars) + (bars > 1 ? " MESURES" : " MESURE")
                            + (engine.playing.load() ? " : mesure suivante" : " : lance PLAY"), 1500);
                 }
                 engine.push (e);
@@ -2253,7 +2269,10 @@ namespace mcr7::ui
         MenuTab loop;
         loop.name = "LOOP";
         loop.items.push_back (paramItem (clip.settings, clipDefs, ClipP::LoopBars, "Loop Bars"));
+        loop.items.push_back (paramItem (clip.settings, clipDefs, ClipP::LoopPlay, "Play Mode"));
+        loop.items.push_back (paramItem (clip.settings, clipDefs, ClipP::LoopPitch, "Pitch"));
         loop.items.push_back (paramItem (tr.mix, trackDefs, TrackP::LoopSrc, "Rec Source"));
+        loop.items.push_back (paramItem (tr.mix, trackDefs, TrackP::LoopRecMode, "Rec Mode"));
         loop.items.push_back (infoItem ("Boucle", [this, t, c]
         {
             auto* lp = track (t).clips[(size_t) c].loop.load();
@@ -2273,6 +2292,15 @@ namespace mcr7::ui
         }));
         loop.items.push_back (actionItem ("DOSSIER DES BOUCLES", [this] { userFolder ("Loops").revealToUser(); }));
         m->tabs.push_back (std::move (loop));
+
+        // SLICE : la boucle coupee en 16 tranches sur les pads d'une piste batterie, avec le motif qui la rejoue
+        MenuTab slice;
+        slice.name = "SLICE";
+        for (int dst = 0; dst < kNumTracks; ++dst)
+            if (dst != t)
+                slice.items.push_back (actionItem ("DECOUPER > PISTE " + juce::String (dst + 1) + " (DRUM)",
+                                                   [this, t, dst] { sliceLoop (t, dst); }));
+        m->tabs.push_back (std::move (slice));
 
         m->tabs.push_back (pageFromDefs ("MIX", tr.mix, trackDefs));
         m->tabs.push_back (mfxTab ([this]() -> MfxSlot& { return track (selTrack()).tone.mfx; }, false));
@@ -2299,6 +2327,67 @@ namespace mcr7::ui
         });
     }
 
+    void MCR7Editor::sliceLoop (int t, int dst)
+    {
+        const int c = track (t).currentClip.load();
+        const auto& clip = track (t).clips[(size_t) c];
+        const auto* src = clip.loop.load();
+        if (src == nullptr) { popup ("SLICE", "pas de boucle dans ce clip", 1200); return; }
+
+        const int N = src->buffer.getNumSamples();
+        const int chans = src->buffer.getNumChannels();
+        const int bars = juce::jmax (1, clip.settings.get (ClipP::LoopBars));
+
+        UiEvent panic; panic.kind = UiEvent::Panic; engine.push (panic);
+        auto& d = track (dst);
+        d.type.store (Choices::TrackDrum);
+        d.kitName = "SLICES";
+
+        auto folder = userFolder ("Loops").getChildFile ("Slices");
+        folder.createDirectory();
+        const auto base = juce::File::createLegalFileName (src->name).replaceCharacter (' ', '_')
+                        + "_" + juce::Time::getCurrentTime().formatted ("%H%M%S");
+
+        for (int i = 0; i < kDrumInsts; ++i)
+        {
+            const int a = (int) ((juce::int64) N * i / kDrumInsts);
+            const int b = (int) ((juce::int64) N * (i + 1) / kDrumInsts);
+            auto s = std::make_unique<SampleData>();
+            s->buffer.setSize (chans, juce::jmax (1, b - a));
+            for (int ch = 0; ch < chans; ++ch)
+                s->buffer.copyFrom (ch, 0, src->buffer, ch, a, b - a);
+            const int fin = juce::jmin (32, s->buffer.getNumSamples() / 4);
+            const int fout = juce::jmin (128, s->buffer.getNumSamples() / 4);
+            s->buffer.applyGainRamp (0, fin, 0.0f, 1.0f);
+            s->buffer.applyGainRamp (s->buffer.getNumSamples() - fout, fout, 1.0f, 0.0f);
+            s->sampleRate = src->sampleRate;
+            s->name = "SLICE " + juce::String (i + 1).paddedLeft ('0', 2);
+            auto f = folder.getChildFile (base + "_" + juce::String (i + 1).paddedLeft ('0', 2) + ".wav");
+            if (writeWav (f, s->buffer, s->sampleRate)) s->path = f.getFullPathName();
+
+            auto& in = d.insts[(size_t) i];
+            in.reset();
+            in.p.set (drumDefs, DrumP::MuteGrp, 1);   // chaque tranche coupe la precedente
+            in.layers[0].sample.store (project.adoptLoop (std::move (s)));
+        }
+
+        // motif : la tranche i tombe a sa place d'origine
+        auto& dc = d.clips[(size_t) d.currentClip.load()];
+        dc.clear();
+        const bool longLoop = bars > 8;
+        dc.settings.set (clipDefs, ClipP::Scale, longLoop ? Choices::S8 : Choices::S16);
+        const int stepsPerSlice = longLoop ? bars / 2 : bars;
+        dc.settings.set (clipDefs, ClipP::StepLen, juce::jmin (kMaxSteps, kDrumInsts * stepsPerSlice));
+        for (int i = 0; i < kDrumInsts; ++i)
+        {
+            const int step = i * stepsPerSlice;
+            if (step < kMaxSteps) dc.drum[(size_t) step][(size_t) i].vel.store (100);
+        }
+        d.running.store (true);
+        bindKnobs();
+        popup ("SLICE > PISTE " + juce::String (dst + 1), "16 TRANCHES + MOTIF", 1600);
+    }
+
     void MCR7Editor::exportLoop (int t, int c)
     {
         juce::ignoreUnused (t, c);
@@ -2313,8 +2402,15 @@ namespace mcr7::ui
 
         auto smp = std::make_unique<SampleData>();
         smp->buffer.setSize (2, juce::jmax (1, N));
-        smp->buffer.copyFrom (0, 0, engine.loopChannel (0), N);
-        smp->buffer.copyFrom (1, 0, engine.loopChannel (1), N);
+        // l'enregistrement commence sur une mesure qui n'est pas forcement le debut de la boucle :
+        // on le fait tourner pour que le sample 0 corresponde au debut du cycle
+        const int offset = (int) std::lround (engine.loopStartPhase() * N) % juce::jmax (1, N);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const float* src = engine.loopChannel (ch);
+            float* dst = smp->buffer.getWritePointer (ch);
+            for (int k = 0; k < N; ++k) dst[(k + offset) % N] = src[k];
+        }
         smp->sampleRate = engine.loopSampleRate();
         engine.loopState.store (MachineEngine::LoopIdle);   // le moteur peut reutiliser son tampon
 
@@ -2325,15 +2421,7 @@ namespace mcr7::ui
         auto base = juce::File::createLegalFileName (project.name).replaceCharacter (' ', '_');
         auto file = userFolder ("Loops").getChildFile (base + "_T" + juce::String (t + 1) + "_" + bpm + "BPM_"
                                                        + juce::String (bars) + "BAR_" + stamp + ".wav");
-        juce::WavAudioFormat wav;
-        bool saved = false;
-        if (auto out = file.createOutputStream())
-        {
-            std::unique_ptr<juce::OutputStream> os (out.release());
-            auto opts = juce::AudioFormatWriterOptions().withSampleRate (smp->sampleRate).withNumChannels (2).withBitsPerSample (24);
-            if (auto writer = wav.createWriterFor (os, opts))
-                saved = writer->writeFromAudioSampleBuffer (smp->buffer, 0, N);
-        }
+        const bool saved = writeWav (file, smp->buffer, smp->sampleRate);
 
         smp->name = "LOOP " + juce::Time::getCurrentTime().formatted ("%H%M%S");
         smp->path = saved ? file.getFullPathName() : juce::String();

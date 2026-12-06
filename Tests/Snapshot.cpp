@@ -146,6 +146,28 @@ int main()
     click (*ed, "SHIFT"); click (*ed, "SOUND");
     snap (*ed, "13_looper");
     click (*ed, "EXIT");
+
+    // SLICE : une boucle de bruit rythme, decoupee vers la piste 2
+    {
+        auto smp = std::make_unique<mcr7::SampleData>();
+        smp->buffer.setSize (2, 96000);
+        for (int i = 0; i < 96000; ++i) for (int ch = 0; ch < 2; ++ch)
+            smp->buffer.setSample (ch, i, (i % 6000) < 600 ? 0.5f * (float) std::sin (i * 0.05) : 0.0f);
+        smp->sampleRate = 48000.0;
+        smp->name = "TESTLOOP";
+        auto& pj = proc.getProject();
+        pj.tracks[3].clips[0].loop.store (pj.adoptLoop (std::move (smp)));
+        pj.tracks[3].clips[0].settings.set (mcr7::clipDefs, mcr7::ClipP::LoopBars, 1);
+        click (*ed, "SHIFT"); click (*ed, "SOUND");
+        findDisplay (*ed)->onTabClicked (1);
+        findDisplay (*ed)->onRowClicked (0);
+        findDisplay (*ed)->onRowClicked (0);   // deuxieme clic = ENTER
+        std::printf ("slice : piste 1 type=%d kit=%s sample1=%s step0=%d step15=%d\n",
+                     pj.tracks[0].type.load(), pj.tracks[0].kitName.toRawUTF8(),
+                     pj.tracks[0].insts[1].firstSample() != nullptr ? pj.tracks[0].insts[1].firstSample()->name.toRawUTF8() : "-",
+                     (int) pj.tracks[0].clips[0].drum[0][0].vel.load(), (int) pj.tracks[0].clips[0].drum[15][15].vel.load());
+        snap (*ed, "14_slice");
+    }
     ed.reset();
     return 0;
 }

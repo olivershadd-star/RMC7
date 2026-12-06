@@ -66,6 +66,7 @@ namespace mcr7
         int loopLength() const noexcept { return recLen; }
         const float* loopChannel (int ch) const noexcept { return ch == 0 ? recL.data() : recR.data(); }
         double loopSampleRate() const noexcept { return sr; }
+        double loopStartPhase() const noexcept { return recPhase; }   // position dans la boucle (0-1) du 1er sample
 
         // entree audio de l'hote (source INPUT du LOOPER), a appeler avant process()
         void captureInput (const float* l, const float* r, int n);
@@ -170,8 +171,13 @@ namespace mcr7
         std::array<std::array<std::array<int8_t, 4>, 128>, kNumTracks> chordMap;
 
         // ---- LOOPER
-        std::vector<float> recL, recR, inL, inR;
+        std::vector<float> recL, recR, inL, inR, tapL, tapR;
         int recPos = 0, recLen = 0, inN = 0;
+        double recPhase = 0.0;
+        bool tapValid = false;
+        struct Grain { double pos = 0.0; int age = 0; bool active = false; };
+        struct StretchState { std::array<Grain, 2> g; int counter = 0; int next = 0; };
+        std::array<StretchState, kNumTracks> stretch;
 
         // ---- scenes
         int sceneBarsLeft = 0;

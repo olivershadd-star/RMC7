@@ -278,6 +278,8 @@ namespace mcr7
     };
 
     const char* const loopSrcs[]   = { "RESAMPLE", "INPUT" };
+    const char* const loopRecModes[]  = { "OVERDUB", "REPLACE" };
+    const char* const loopPlayModes[] = { "TAPE", "STRETCH" };
     const char* const arpStyles[]  = { "UP", "DOWN", "UP&DOWN", "RANDOM", "AS PLAYED" };
     const char* const chordNames[] = { "MAJ", "MIN", "7", "m7", "MAJ7", "SUS2", "SUS4", "5TH", "OCT",
                                        "DIM", "AUG", "m9", "ADD9", "6" };
@@ -298,6 +300,7 @@ namespace mcr7
         { "chordTyp","Type",        "CHORD",   0, kNumChordTypes - 1, 0, Fmt::Choice, chordNames },
         { "chordInv","Inversion",   "CHORD",   0,    3,    0, Fmt::Number },
         { "loopSrc", "Rec Source",  "LOOPER",  0,    1,    0, Fmt::Choice, loopSrcs },
+        { "loopRec", "Rec Mode",    "LOOPER",  0,    1,    0, Fmt::Choice, loopRecModes },
     };
 
     const ParamDef clipDefs[ClipP::Count] =
@@ -310,6 +313,8 @@ namespace mcr7
         { "motion",    "Motion",      "CLIP",   0,   1,  1, Fmt::Choice, offOn },
         { "firstStep", "First Step",  "CLIP",   1, 128,  1, Fmt::Number },
         { "loopBars",  "Loop Bars",   "LOOP",   1,  16,  2, Fmt::Number },
+        { "loopPlay",  "Play Mode",   "LOOP",   0,   1,  1, Fmt::Choice, loopPlayModes },
+        { "loopPitch", "Pitch",       "LOOP", -12,  12,  0, Fmt::Signed },
     };
 
     const ParamDef globalDefs[GlobalP::Count] =
