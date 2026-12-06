@@ -415,6 +415,84 @@ int main (int argc, char** argv)
         std::printf ("  SCATTER %-10s difference=%.1f peak=%.3f %s\n", scatterTypeNames[st], diff, pk, oks ? "" : "<-- A VERIFIER");
     }
 
+    // ---------------------------------------------------------- LOOPER : enregistre 1 mesure de la sortie, puis la rejoue
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        auto& dc = pr.tracks[0].clips[0];
+        for (int s2 = 0; s2 < 16; s2 += 2) dc.drum[(size_t) s2][s2 % 4 == 0 ? 0 : 3].vel.store (110);
+        for (int t = 1; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
+        pr.tracks[3].type.store (Choices::TrackLooper);
+        pr.tracks[3].clips[0].settings.set (clipDefs, ClipP::LoopBars, 1);
+        pr.tracks[3].running.store (true);
+
+        UiEvent e; e.kind = UiEvent::Play; en.push (e);
+        UiEvent r; r.kind = UiEvent::LoopRec; r.track = 3; r.a = 0; en.push (r);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        int blocks = 0;
+        while (en.loopState.load() != MachineEngine::LoopDone && blocks < 2000) { b.clear(); en.process (b, m, host); ++blocks; }
+        const int N = en.loopLength();
+        float recPeak = 0.0f;
+        for (int i = 0; i < N; ++i) recPeak = std::max (recPeak, std::abs (en.loopChannel (0)[i]));
+
+        auto smp = std::make_unique<SampleData>();
+        smp->buffer.setSize (2, N);
+        smp->buffer.copyFrom (0, 0, en.loopChannel (0), N);
+        smp->buffer.copyFrom (1, 0, en.loopChannel (1), N);
+        smp->sampleRate = sr;
+        pr.tracks[3].clips[0].loop.store (pr.adoptLoop (std::move (smp)));
+        en.loopState.store (MachineEngine::LoopIdle);
+
+        pr.tracks[0].running.store (false);   // seule la boucle doit sonner
+        pr.tracks[3].mix.set (trackDefs, TrackP::RevSend, 0);
+        double pk = 0.0;
+        for (int k = 0; k < 300; ++k) { b.clear(); en.process (b, m, host); if (k > 60) pk = std::max (pk, (double) b.getMagnitude (0, block)); }
+        const double expect = 4.0 * 60.0 / 120.0 * sr;
+        std::printf ("looper : %d samples enregistres (attendu %.0f), crete rec=%.3f, relecture=%.3f\n", N, expect, recPeak, pk);
+        if (std::abs (N - expect) > 2 || recPeak < 0.05f || std::abs (pk - recPeak) > 0.02) ++presetFail;
+    }
+
+    // ---------------------------------------------------------- SCENES + SCENE CHAIN + sauvegarde
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        for (int t = 0; t < kNumTracks; ++t) { pr.tracks[(size_t) t].currentClip.store (0); pr.tracks[(size_t) t].running.store (true); }
+        pr.storeScene (0);
+        for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].currentClip.store (t == 1 ? 5 : 2);
+        pr.tracks[2].running.store (false);
+        pr.storeScene (1);
+        pr.scenes[0].bars.store (1);
+        pr.scenes[1].bars.store (1);
+        pr.global.set (globalDefs, GlobalP::ChainSw, 1);
+        pr.global.set (globalDefs, GlobalP::ChainStart, 1);
+        pr.global.set (globalDefs, GlobalP::ChainEnd, 2);
+
+        UiEvent e; e.kind = UiEvent::Play; en.push (e);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        std::vector<int> seq;
+        for (int k = 0; k < 1100; ++k)   // ~11 s = un peu plus de 5 mesures a 120 BPM
+        {
+            b.clear(); en.process (b, m, host);
+            const int cs = pr.currentScene.load();
+            if (seq.empty() || seq.back() != cs) seq.push_back (cs);
+        }
+        juce::String order;
+        for (int v : seq) order << (v + 1) << " ";
+        const bool chainOk = seq.size() >= 5 && seq[0] == 0 && seq[1] == 1 && seq[2] == 0
+                          && pr.tracks[1].currentClip.load() == (seq.back() == 1 ? 5 : 0);
+
+        const juce::File f ("/tmp/scene_test.mcr7");
+        pr.saveToFile (f);
+        Project back;
+        back.loadFromFile (f);
+        const bool saveOk = back.scenes[1].used.load() && back.scenes[1].clip[1].load() == 5
+                         && back.scenes[1].clip[2].load() == -1 && ! back.scenes[2].used.load();
+        std::printf ("scene chain : %s-> %s, sauvegarde=%s\n", order.toRawUTF8(), chainOk ? "OK" : "ECHEC", saveOk ? "OK" : "ECHEC");
+        if (! chainOk || ! saveOk) ++presetFail;
+    }
+
     std::printf ("sons a verifier : %d\n", presetFail);
 
     const bool pass = presetFail == 0 && bad == 0 && peak > 0.05 && peak <= 1.0 && rms > 0.01 && ok

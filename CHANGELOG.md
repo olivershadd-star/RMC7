@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v0.6.0 — 2026-12-06
+Boucles et morceau.
+- Piste LOOPER : enregistre la sortie (RESAMPLE) ou l'entree audio (INPUT) sur 1 a 16 mesures, calee sur le tempo,
+  depart a la mesure. Chargement de WAV (glisser-deposer ou LOOPER EDIT), longueur devinee.
+- Chaque boucle enregistree est sauvee en WAV 24 bits dans Documents/MCR7/Loops et rechargee avec le projet.
+- 16 SCENES par projet (clips de chaque piste + tempo) : CLIP deux fois, SHIFT + pad memorise, pad rappelle.
+- SCENE CHAIN : enchaine les scenes Start..End, chacune sur son nombre de mesures (mode morceau).
+- Le plugin a maintenant une entree audio (source INPUT du LOOPER).
+
 ## v0.5.0 — 2026-12-06
 Jeu en direct.
 - SCATTER : 10 types (STUTTER, REPEAT, REVERSE, GATE, TAPE STOP, HALF SPEED, ROLL, BREAK, GLITCH, CHAOS),
@@ -63,7 +72,7 @@ Première version jouable.
 - Projet : sauvegarde dans le set Ableton et en fichier .mcr7 ; glisser-deposer de samples et de projets.
 
 ## Prevu
-- v0.6 : piste LOOPER avec time stretch, Clip Chain, banques de scenes.
-- v0.7 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP, son par clip (Sound Src CLIP).
+- v0.7 : time stretch des boucles (tempo change sans changer la hauteur), overdub, decoupe en pads.
+- v0.8 : reste des MFX, compresseur 3 bandes et EQ globaux, piste DRUM + COMP, son par clip (Sound Src CLIP).
 - v1.0 : finitions et reglages compares a l'oreille.
 - v2.0 : version 8 pistes.

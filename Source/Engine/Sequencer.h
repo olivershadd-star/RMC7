@@ -19,7 +19,8 @@ namespace mcr7
     // Evenement envoye par l'interface vers le thread audio (file sans verrou)
     struct UiEvent
     {
-        enum Kind : uint8_t { NoteOn, NoteOff, Play, Stop, TogglePlay, QueueClip, ToggleTrack, Panic };
+        enum Kind : uint8_t { NoteOn, NoteOff, Play, Stop, TogglePlay, QueueClip, ToggleTrack, Panic,
+                             LoopRec, LoopCancel, SceneRecall };
         Kind kind = Panic;
         int8_t track = 0;
         int16_t a = 0;   // note / instrument / clip
@@ -55,6 +56,19 @@ namespace mcr7
         std::array<std::atomic<int>, kNumTracks> lastNote;      // derniere note jouee (pour SEQ)
         std::array<std::atomic<int>, kNumTracks> selectedInst;  // instrument choisi (DRUM)
         std::array<std::atomic<float>, kNumTracks> meter;       // niveau de sortie par piste
+
+        // ---- piste LOOPER : enregistrement d'une boucle
+        enum LoopState { LoopIdle, LoopArmed, LoopRecording, LoopDone };
+        std::atomic<int>   loopState { LoopIdle };
+        std::atomic<int>   loopTrack { 0 }, loopClip { 0 };
+        std::atomic<float> loopProgress { 0.0f };
+        // a lire seulement quand loopState == LoopDone (le moteur n'y touche plus)
+        int loopLength() const noexcept { return recLen; }
+        const float* loopChannel (int ch) const noexcept { return ch == 0 ? recL.data() : recR.data(); }
+        double loopSampleRate() const noexcept { return sr; }
+
+        // entree audio de l'hote (source INPUT du LOOPER), a appeler avant process()
+        void captureInput (const float* l, const float* r, int n);
 
         Project& project;
 
@@ -93,6 +107,9 @@ namespace mcr7
         bool wasJustRecorded (int track, long long k, int value);
         void applyMotion (int track, const Clip& clip, int step);
         int  stepIndex (const Clip& clip, long long k) const;
+        void renderLoopers (double p0, double spq, int n);
+        void recallScene (int scene);
+        int  nextChainScene();
         int  chordFor (int track, int root, int* out) const;
         void soundNoteOn (int track, int note, int vel, double ppq, int sample);
         void soundNoteOff (int track, int note, double ppq, int sample);
@@ -151,6 +168,14 @@ namespace mcr7
         std::array<ArpState, kNumTracks> arp;
         // notes reellement jouees pour chaque touche (accords) : -1 = vide
         std::array<std::array<std::array<int8_t, 4>, 128>, kNumTracks> chordMap;
+
+        // ---- LOOPER
+        std::vector<float> recL, recR, inL, inR;
+        int recPos = 0, recLen = 0, inN = 0;
+
+        // ---- scenes
+        int sceneBarsLeft = 0;
+        bool chainFromStart = true;
 
         // ---- SCATTER
         Scatter scatter;

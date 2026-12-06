@@ -12,7 +12,7 @@ namespace mcr7::ui
             return juce::MidiMessage::getMidiNoteName (n, true, true, 4);
         }
 
-        const char* trackTypeName (int type) { return type == Choices::TrackDrum ? "DRUM" : "TONE"; }
+        const char* trackTypeName (int type) { return type == Choices::TrackDrum ? "DRUM" : (type == Choices::TrackLooper ? "LOOPER" : "TONE"); }
 
         juce::String two (int n) { return juce::String (n).paddedLeft ('0', 2); }
     }
@@ -104,7 +104,7 @@ namespace mcr7::ui
                 else setBank (bk);
             };
         };
-        bankButton (btnSound,  Bank::Sound,  [this] { if (isDrum (selTrack())) openKitEdit(); else openToneEdit(); });
+        bankButton (btnSound,  Bank::Sound,  [this] { if (isLooper (selTrack())) openLooperEdit(); else if (isDrum (selTrack())) openKitEdit(); else openToneEdit(); });
         bankButton (btnFilter, Bank::Filter, [this] { openUtility(); });
         bankButton (btnMod,    Bank::Mod,    [this] { openMotionMenu(); });
         bankButton (btnFx,     Bank::Fx,     [this] { openCopyMenu(); });
@@ -143,6 +143,30 @@ namespace mcr7::ui
         btnRec.onClick = [this] (const juce::ModifierKeys& m)
         {
             if (consumeShift (m)) { openRecSetting(); return; }
+            if (isLooper (selTrack()))
+            {
+                // piste LOOPER : enregistre une boucle des la prochaine mesure
+                const int st = engine.loopState.load();
+                UiEvent e;
+                e.track = (int8_t) selTrack();
+                if (st == MachineEngine::LoopArmed || st == MachineEngine::LoopRecording)
+                {
+                    e.kind = UiEvent::LoopCancel;
+                    popup ("LOOPER", "ENREGISTREMENT ANNULE", 900);
+                }
+                else
+                {
+                    auto& tr = track (selTrack());
+                    e.kind = UiEvent::LoopRec;
+                    e.a = (int16_t) tr.currentClip.load();
+                    const int bars = tr.clips[(size_t) tr.currentClip.load()].settings.get (ClipP::LoopBars);
+                    popup ("LOOPER REC", juce::String (bars) + (bars > 1 ? " MESURES" : " MESURE")
+                           + (engine.playing.load() ? " : mesure suivante" : " : lance PLAY"), 1500);
+                }
+                engine.push (e);
+                refreshButtons();
+                return;
+            }
             engine.recArmed.store (! engine.recArmed.load());
             if (engine.recArmed.load() && ! engine.playing.load() && padMode == PadMode::Note && ! isDrum (selTrack()))
             {
@@ -163,7 +187,17 @@ namespace mcr7::ui
             engine.push (e);
         };
 
-        btnClip.onClick    = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) openClipEdit(); else setPadMode (PadMode::Clip); };
+        btnClip.onClick    = [this] (const juce::ModifierKeys& m)
+        {
+            if (consumeShift (m)) { if (padMode == PadMode::Scene) openSceneEdit(); else openClipEdit(); return; }
+            // CLIP une deuxieme fois : les pads deviennent les 16 SCENES
+            if (padMode == PadMode::Clip)
+            {
+                setPadMode (PadMode::Scene);
+                popup ("SCENE", "pad = rappel   SHIFT + pad = memoriser", 1400);
+            }
+            else setPadMode (PadMode::Clip);
+        };
         btnSeq.onClick     = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) openStepRange(); else setPadMode (PadMode::Seq); };
         btnNote.onClick    = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) openNoteSetting(); else setPadMode (PadMode::Note); };
         btnScatter.onClick = [this] (const juce::ModifierKeys& m)
@@ -478,6 +512,7 @@ namespace mcr7::ui
     // ===================================================================== etat
     int MCR7Editor::selTrack() const { return juce::jlimit (0, kNumTracks - 1, engine.selectedTrack.load()); }
     bool MCR7Editor::isDrum (int t) const { return project.tracks[(size_t) t].type.load() == Choices::TrackDrum; }
+    bool MCR7Editor::isLooper (int t) const { return project.tracks[(size_t) t].type.load() == Choices::TrackLooper; }
     int MCR7Editor::selInst() const { return juce::jlimit (0, kDrumInsts - 1, engine.selectedInst[(size_t) selTrack()].load()); }
 
     bool MCR7Editor::consumeShift (const juce::ModifierKeys& mods)
@@ -667,6 +702,37 @@ namespace mcr7::ui
         const bool shift = consumeShift (mods);
         const int velo = project.global.get (GlobalP::PadVelo);
 
+        if (padMode == PadMode::Scene)
+        {
+            if (shift)
+            {
+                project.storeScene (pad);
+                popup ("SCENE " + juce::String (pad + 1), "MEMORISEE", 900);
+            }
+            else if (clearLatch)
+            {
+                project.scenes[(size_t) pad].clear();
+                if (project.currentScene.load() == pad) project.currentScene.store (-1);
+                clearLatch = false;
+                refreshButtons();
+                popup ("CLEAR", "SCENE " + juce::String (pad + 1));
+            }
+            else if (project.scenes[(size_t) pad].used.load())
+            {
+                UiEvent e; e.kind = UiEvent::SceneRecall; e.a = (int16_t) pad;
+                engine.push (e);
+                popup ("SCENE " + juce::String (pad + 1), engine.playing.load() ? "a la mesure suivante" : "RAPPELEE", 800);
+            }
+            else popup ("SCENE " + juce::String (pad + 1), "vide : SHIFT + pad pour memoriser", 1200);
+            return;
+        }
+
+        if (isLooper (t) && padMode != PadMode::Clip && padMode != PadMode::Scatter)
+        {
+            popup ("LOOPER", "pads en mode CLIP ; REC = enregistrer une boucle", 1200);
+            return;
+        }
+
         if (padMode == PadMode::Clip)
         {
             if (copyPending)
@@ -852,6 +918,19 @@ namespace mcr7::ui
             bindKnobs();
             auto* s = track (t).insts[(size_t) inst].firstSample();
             popup ("INST " + two (inst + 1), s != nullptr ? s->name : "(vide)", 800);
+            return;
+        }
+
+        if (isLooper (t))
+        {
+            // piste LOOPER : VALUE regle la longueur de la boucle
+            auto& clip = currentClip (t);
+            static const int choices[] = { 1, 2, 4, 8, 16 };
+            int idx = 0;
+            for (int i = 0; i < 5; ++i) if (choices[i] <= clip.settings.get (ClipP::LoopBars)) idx = i;
+            idx = juce::jlimit (0, 4, idx + (delta > 0 ? 1 : -1));
+            clip.settings.set (clipDefs, ClipP::LoopBars, choices[idx]);
+            popup ("LOOP LENGTH", juce::String (choices[idx]) + (choices[idx] > 1 ? " MESURES" : " MESURE"), 700);
             return;
         }
 
@@ -1066,6 +1145,28 @@ namespace mcr7::ui
             return;
         }
 
+        if (isLooper (t))
+        {
+            // piste LOOPER : niveau, pan, envois
+            auto mixKnob = [this, t] (int prm, const char* name)
+            {
+                KnobBinding b;
+                b.name = name;
+                b.min = trackDefs[prm].min; b.max = trackDefs[prm].max;
+                b.get = [this, t, prm] { return track (t).mix.get (prm); };
+                b.set = [this, t, prm] (int v) { track (t).mix.set (trackDefs, prm, v); };
+                b.format = [prm] (int v) { return formatParam (trackDefs[prm], v); };
+                b.motionKind = Motion::TrackMix; b.motionParam = prm;
+                return b;
+            };
+            knobBindings = { mixKnob (TrackP::Level, "LEVEL"), mixKnob (TrackP::Pan, "PAN"),
+                             mixKnob (TrackP::RevSend, "REVERB"), mixKnob (TrackP::DlySend, "DELAY") };
+            for (int i = 0; i < 4; ++i)
+                cKnobs[(size_t) i].slider.setRange (knobBindings[(size_t) i].min, knobBindings[(size_t) i].max, 1);
+            refreshKnobs();
+            return;
+        }
+
         if (! isDrum (t))
         {
             switch (bank)
@@ -1193,6 +1294,9 @@ namespace mcr7::ui
             if (menu && menuReopen) menuReopen();
         }
 
+        if (engine.loopState.load() == MachineEngine::LoopDone)
+            finishLoopRecording();
+
         page = juce::jlimit (0, numPages (selTrack()) - 1, page);
         refreshKnobs();
         refreshPads();
@@ -1212,7 +1316,8 @@ namespace mcr7::ui
         btnFilter.lit = bank == Bank::Filter && stepSel < 0;
         btnMod.lit    = bank == Bank::Mod    && stepSel < 0;
         btnFx.lit     = bank == Bank::Fx     && stepSel < 0;
-        btnClip.lit = padMode == PadMode::Clip;
+        btnClip.lit = padMode == PadMode::Clip || padMode == PadMode::Scene;
+        btnClip.blink = padMode == PadMode::Scene;
         btnSeq.lit  = padMode == PadMode::Seq;
         btnNote.lit = padMode == PadMode::Note;
         btnScatter.lit = padMode == PadMode::Scatter || project.scatterOn.load();
@@ -1220,6 +1325,11 @@ namespace mcr7::ui
         btnRec.lit  = engine.recArmed.load();
         btnRec.ledColour = Colours::warn;
         btnRec.blink = engine.recArmed.load() && ! engine.playing.load();
+        {
+            const int ls = engine.loopState.load();
+            if (ls == MachineEngine::LoopArmed)     { btnRec.lit = true; btnRec.blink = true; }
+            if (ls == MachineEngine::LoopRecording) { btnRec.lit = true; btnRec.blink = false; }
+        }
         btnPlay.lit = engine.playing.load();
         btnProject.lit = clearLatch;
         btnProject.blink = clearLatch;
@@ -1279,6 +1389,23 @@ namespace mcr7::ui
                 else if (current)         { p.brightness = 0.2f; p.outline = true; p.subLabel = "STOP"; }
                 else if (hasNotes)        p.brightness = 0.32f;
                 if (copyPending && blinkOn) p.outline = true;
+            }
+            else if (padMode == PadMode::Scene)
+            {
+                const auto& sc = project.scenes[(size_t) i];
+                p.label = "SCENE " + juce::String (i + 1);
+                p.colour = Colours::accent;
+                const int a = project.global.get (GlobalP::ChainStart) - 1, b = project.global.get (GlobalP::ChainEnd) - 1;
+                const bool inChain = project.global.get (GlobalP::ChainSw) == 1 && i >= juce::jmin (a, b) && i <= juce::jmax (a, b);
+                if (project.currentScene.load() == i) p.brightness = 1.0f;
+                else if (sc.used.load())               p.brightness = 0.35f;
+                else                                   p.brightness = 0.05f;
+                if (inChain) p.subLabel = "CHAIN";
+                if (sc.used.load()) p.outline = inChain;
+            }
+            else if (isLooper (t) && padMode != PadMode::Scatter)
+            {
+                p.brightness = 0.04f;
             }
             else if (padMode == PadMode::Seq)
             {
@@ -1376,7 +1503,20 @@ namespace mcr7::ui
             const int q = tr.queuedClip.load();
             ht.clip = q == -2 ? "STOP>" : (q >= 0 ? "> " + two (q + 1) : (ht.running ? "CLIP " + two (tr.currentClip.load() + 1) : "STOP"));
 
-            if (isDrum (t))
+            if (isLooper (t))
+            {
+                const auto& clip = tr.clips[(size_t) tr.currentClip.load()];
+                auto* lp = clip.loop.load();
+                const int bars = clip.settings.get (ClipP::LoopBars);
+                const int ls = engine.loopState.load();
+                if (engine.loopTrack.load() == t && ls == MachineEngine::LoopRecording)
+                    ht.sound = "REC " + juce::String ((int) (engine.loopProgress.load() * 100.0f)) + "%";
+                else if (engine.loopTrack.load() == t && ls == MachineEngine::LoopArmed)
+                    ht.sound = "REC ATTEND LA MESURE";
+                else
+                    ht.sound = (lp != nullptr ? lp->name.substring (0, 10) : juce::String ("(vide)")) + " " + juce::String (bars) + "BAR";
+            }
+            else if (isDrum (t))
             {
                 auto* s = tr.insts[(size_t) engine.selectedInst[(size_t) t].load()].firstSample();
                 ht.sound = "INST " + two (engine.selectedInst[(size_t) t].load() + 1) + (s != nullptr ? " " + s->name : "");
@@ -1397,6 +1537,13 @@ namespace mcr7::ui
                 h.mode = "PAD: SEQ  MEAS " + juce::String (page + 1) + "/" + juce::String (numPages (t))
                        + (isDrum (t) ? "  INST " + two (selInst() + 1) : "");
                 break;
+            case PadMode::Scene:
+            {
+                const int cs = project.currentScene.load();
+                h.mode = "PAD: SCENE" + (cs >= 0 ? "  " + juce::String (cs + 1) : juce::String())
+                       + (project.global.get (GlobalP::ChainSw) == 1 ? "  CHAIN ON" : "");
+                break;
+            }
             case PadMode::Scatter:
                 h.mode = juce::String ("PAD: SCATTER  ") + scatterTypeNames[project.global.get (GlobalP::ScatterType)]
                        + "  DEPTH " + juce::String (project.global.get (GlobalP::ScatterDepth))
@@ -1705,7 +1852,7 @@ namespace mcr7::ui
         type.value = [this, t] { return juce::String (trackTypeName (track (t).type.load())); };
         type.change = [this, t] (int d)
         {
-            const int nt = juce::jlimit (0, 1, track (t).type.load() + d);
+            const int nt = juce::jlimit (0, 2, track (t).type.load() + d);
             if (nt == track (t).type.load()) return;
             UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
             track (t).type.store (nt);
@@ -2093,6 +2240,156 @@ namespace mcr7::ui
         openMenu (std::move (m), nullptr);
     }
 
+    // ===================================================================== LOOPER
+    void MCR7Editor::openLooperEdit()
+    {
+        const int t = selTrack();
+        auto& tr = track (t);
+        const int c = tr.currentClip.load();
+        auto& clip = tr.clips[(size_t) c];
+        auto m = std::make_unique<Menu>();
+        m->title = "LOOPER EDIT  TRACK " + juce::String (t + 1) + "  CLIP " + two (c + 1);
+
+        MenuTab loop;
+        loop.name = "LOOP";
+        loop.items.push_back (paramItem (clip.settings, clipDefs, ClipP::LoopBars, "Loop Bars"));
+        loop.items.push_back (paramItem (tr.mix, trackDefs, TrackP::LoopSrc, "Rec Source"));
+        loop.items.push_back (infoItem ("Boucle", [this, t, c]
+        {
+            auto* lp = track (t).clips[(size_t) c].loop.load();
+            return lp != nullptr ? lp->name : juce::String ("(vide)");
+        }));
+        loop.items.push_back (actionItem ("ENREGISTRER (REC)", [this, t, c]
+        {
+            UiEvent e; e.kind = UiEvent::LoopRec; e.track = (int8_t) t; e.a = (int16_t) c;
+            engine.push (e);
+            popup ("LOOPER REC", engine.playing.load() ? "mesure suivante" : "lance PLAY", 1200);
+        }));
+        loop.items.push_back (actionItem ("CHARGER UN WAV", [this] { chooseLoopFile(); }));
+        loop.items.push_back (actionItem ("EFFACER LA BOUCLE", [this, t, c]
+        {
+            track (t).clips[(size_t) c].loop.store (nullptr);
+            popup ("LOOPER", "CLIP " + two (c + 1) + " EFFACE");
+        }));
+        loop.items.push_back (actionItem ("DOSSIER DES BOUCLES", [this] { userFolder ("Loops").revealToUser(); }));
+        m->tabs.push_back (std::move (loop));
+
+        m->tabs.push_back (pageFromDefs ("MIX", tr.mix, trackDefs));
+        m->tabs.push_back (mfxTab ([this]() -> MfxSlot& { return track (selTrack()).tone.mfx; }, false));
+        openMenu (std::move (m), [this] { if (isLooper (selTrack())) openLooperEdit(); else closeMenu(); });
+    }
+
+    void MCR7Editor::chooseLoopFile()
+    {
+        const int t = selTrack();
+        const int c = track (t).currentClip.load();
+        chooser = std::make_unique<juce::FileChooser> ("Boucle pour le clip " + juce::String (c + 1), userFolder ("Loops"),
+                                                       "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this, t, c] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult();
+            if (! f.existsAsFile()) return;
+            juce::String err;
+            if (project.loadLoop (t, c, f, err))
+                popup ("LOOP CLIP " + two (c + 1), f.getFileNameWithoutExtension().toUpperCase().substring (0, 12)
+                       + "  " + juce::String (track (t).clips[(size_t) c].settings.get (ClipP::LoopBars)) + " BAR", 1500);
+            else
+                popup ("ERREUR", err, 1600);
+        });
+    }
+
+    void MCR7Editor::exportLoop (int t, int c)
+    {
+        juce::ignoreUnused (t, c);
+        userFolder ("Loops").revealToUser();
+    }
+
+    void MCR7Editor::finishLoopRecording()
+    {
+        const int t = engine.loopTrack.load();
+        const int c = engine.loopClip.load();
+        const int N = engine.loopLength();
+
+        auto smp = std::make_unique<SampleData>();
+        smp->buffer.setSize (2, juce::jmax (1, N));
+        smp->buffer.copyFrom (0, 0, engine.loopChannel (0), N);
+        smp->buffer.copyFrom (1, 0, engine.loopChannel (1), N);
+        smp->sampleRate = engine.loopSampleRate();
+        engine.loopState.store (MachineEngine::LoopIdle);   // le moteur peut reutiliser son tampon
+
+        // chaque boucle est gardee en WAV (24 bits) dans Documents/MCR7/Loops
+        const auto stamp = juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S");
+        const auto bars = track (t).clips[(size_t) c].settings.get (ClipP::LoopBars);
+        const auto bpm = juce::String ((int) std::lround (engine.currentBpm.load()));
+        auto base = juce::File::createLegalFileName (project.name).replaceCharacter (' ', '_');
+        auto file = userFolder ("Loops").getChildFile (base + "_T" + juce::String (t + 1) + "_" + bpm + "BPM_"
+                                                       + juce::String (bars) + "BAR_" + stamp + ".wav");
+        juce::WavAudioFormat wav;
+        bool saved = false;
+        if (auto out = file.createOutputStream())
+        {
+            std::unique_ptr<juce::OutputStream> os (out.release());
+            auto opts = juce::AudioFormatWriterOptions().withSampleRate (smp->sampleRate).withNumChannels (2).withBitsPerSample (24);
+            if (auto writer = wav.createWriterFor (os, opts))
+                saved = writer->writeFromAudioSampleBuffer (smp->buffer, 0, N);
+        }
+
+        smp->name = "LOOP " + juce::Time::getCurrentTime().formatted ("%H%M%S");
+        smp->path = saved ? file.getFullPathName() : juce::String();
+        auto* sp = project.adoptLoop (std::move (smp));
+        auto& tr = track (t);
+        tr.clips[(size_t) c].loop.store (sp);
+        if (! tr.running.load() || tr.currentClip.load() != c)
+        {
+            UiEvent e; e.kind = UiEvent::QueueClip; e.track = (int8_t) t; e.a = (int16_t) c;
+            engine.push (e);
+        }
+        popup ("LOOP ENREGISTREE", saved ? file.getFileName().substring (0, 28) : juce::String ("(non sauvee sur le disque)"), 1800);
+    }
+
+    // ===================================================================== SCENES
+    void MCR7Editor::openSceneEdit()
+    {
+        auto m = std::make_unique<Menu>();
+        m->title = "SCENE EDIT";
+        m->tabs.push_back (pageFromDefs ("CHAIN", project.global, globalDefs));
+
+        MenuTab sc;
+        sc.name = "SCENES";
+        for (int i = 0; i < kNumScenes; ++i)
+        {
+            ParamDef d { "", "Bars", "SCENES", 1, 64, 4, Fmt::Number };
+            auto it = dynItem (d, [this, i] { return (int) project.scenes[(size_t) i].bars.load(); },
+                                  [this, i] (int v) { project.scenes[(size_t) i].bars.store ((int8_t) v); },
+                               "Scene " + juce::String (i + 1) + " Bars");
+            auto inner = it.value;
+            it.value = [this, i, inner]
+            {
+                return project.scenes[(size_t) i].used.load() ? inner() : juce::String ("(vide)");
+            };
+            sc.items.push_back (it);
+        }
+        m->tabs.push_back (std::move (sc));
+
+        MenuTab act;
+        act.name = "STORE";
+        act.items.push_back (actionItem ("MEMORISER DANS LA SCENE ACTUELLE", [this]
+        {
+            const int cs = juce::jmax (0, project.currentScene.load());
+            project.storeScene (cs);
+            popup ("SCENE " + juce::String (cs + 1), "MEMORISEE");
+        }));
+        act.items.push_back (actionItem ("EFFACER TOUTES LES SCENES", [this]
+        {
+            for (auto& s2 : project.scenes) s2.clear();
+            project.currentScene.store (-1);
+            popup ("SCENES", "EFFACEES");
+        }));
+        m->tabs.push_back (std::move (act));
+        openMenu (std::move (m), nullptr);
+    }
+
     // ===================================================================== fichiers
     juce::File MCR7Editor::userFolder (const juce::String& sub) const
     {
@@ -2293,6 +2590,18 @@ namespace mcr7::ui
         if (first.hasFileExtension ("mcr7kit"))
         {
             popup ("LOAD KIT", project.loadKit (t, first) ? track (t).kitName : "ECHEC", 1300);
+            return;
+        }
+
+        if (isLooper (t))
+        {
+            juce::String err;
+            const int c = track (t).currentClip.load();
+            if (project.loadLoop (t, c, first, err))
+                popup ("LOOP CLIP " + two (c + 1), first.getFileNameWithoutExtension().toUpperCase().substring (0, 12)
+                       + "  " + juce::String (track (t).clips[(size_t) c].settings.get (ClipP::LoopBars)) + " BAR", 1500);
+            else
+                popup ("ERREUR", err, 1500);
             return;
         }
 

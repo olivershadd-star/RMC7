@@ -277,6 +277,7 @@ namespace mcr7
         { "gain",    "Gain",         "WAVE",  -12,   12,    0, Fmt::Signed },
     };
 
+    const char* const loopSrcs[]   = { "RESAMPLE", "INPUT" };
     const char* const arpStyles[]  = { "UP", "DOWN", "UP&DOWN", "RANDOM", "AS PLAYED" };
     const char* const chordNames[] = { "MAJ", "MIN", "7", "m7", "MAJ7", "SUS2", "SUS4", "5TH", "OCT",
                                        "DIM", "AUG", "m9", "ADD9", "6" };
@@ -296,6 +297,7 @@ namespace mcr7
         { "chordSw", "Chord",       "CHORD",   0,    1,    0, Fmt::Choice, offOn },
         { "chordTyp","Type",        "CHORD",   0, kNumChordTypes - 1, 0, Fmt::Choice, chordNames },
         { "chordInv","Inversion",   "CHORD",   0,    3,    0, Fmt::Number },
+        { "loopSrc", "Rec Source",  "LOOPER",  0,    1,    0, Fmt::Choice, loopSrcs },
     };
 
     const ParamDef clipDefs[ClipP::Count] =
@@ -307,6 +309,7 @@ namespace mcr7
         { "transpose", "Transpose",   "CLIP", -12,  12,  0, Fmt::Signed },
         { "motion",    "Motion",      "CLIP",   0,   1,  1, Fmt::Choice, offOn },
         { "firstStep", "First Step",  "CLIP",   1, 128,  1, Fmt::Number },
+        { "loopBars",  "Loop Bars",   "LOOP",   1,  16,  2, Fmt::Number },
     };
 
     const ParamDef globalDefs[GlobalP::Count] =
@@ -327,6 +330,9 @@ namespace mcr7
         { "noteTrans",  "Transpose",    "NOTE",    -6,    6,   0, Fmt::Signed },
         { "sctType",    "Type",         "SCATTER",  0, kNumScatterTypes - 1, 0, Fmt::Choice, scatterTypeNames },
         { "sctDepth",   "Depth",        "SCATTER",  1,   10,   5, Fmt::Number },
+        { "chainSw",    "Scene Chain",  "CHAIN",    0,    1,   0, Fmt::Choice, offOn },
+        { "chainStart", "Start Scene",  "CHAIN",    1,   16,   1, Fmt::Number },
+        { "chainEnd",   "End Scene",    "CHAIN",    1,   16,   4, Fmt::Number },
     };
 
     const char* const scatterTypeNames[] = { "STUTTER", "REPEAT", "REVERSE", "GATE", "TAPE STOP",

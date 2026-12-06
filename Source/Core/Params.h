@@ -112,7 +112,8 @@ namespace mcr7
                         DstLfo1Rate, DstLfo1Pitch, DstLfo1Filter, DstFenvDepth, DstXmod, DstStep1 };
         enum Scales   { S8, S16, S32, S4T, S8T, S16T };
         enum Modes    { MFwd, MRev, MFwdRev, MInv, MRnd };
-        enum TrackType{ TrackTone, TrackDrum };
+        enum TrackType{ TrackTone, TrackDrum, TrackLooper };
+        enum LoopSrc { LoopResample, LoopInput };
         enum VoiceModes { VoiceMulti, VoiceSingle };
         enum EnvModes { EnvNoSus, EnvSustain };
         enum ArpStyles { ArpUp, ArpDown, ArpUpDown, ArpRandom, ArpPlayed };
@@ -152,6 +153,7 @@ namespace mcr7
             ScatterSw,                                        // la piste passe dans le SCATTER
             ArpSw, ArpStyle, ArpRate, ArpOct, ArpGate,        // arpegiateur (pistes de synthe)
             ChordSw, ChordType, ChordInv,                     // accords (pistes de synthe)
+            LoopSrc,                                          // piste LOOPER : source d'enregistrement
             Count
         };
     }
@@ -159,7 +161,7 @@ namespace mcr7
     // --------------------------------------------------------------- CLIP (reglages du clip)
     namespace ClipP
     {
-        enum : int { StepLen, Scale, Mode, Shuffle, Transpose, Motion, FirstStep, Count };
+        enum : int { StepLen, Scale, Mode, Shuffle, Transpose, Motion, FirstStep, LoopBars, Count };
     }
 
     // --------------------------------------------------------------- GLOBAL (projet + effets)
@@ -172,6 +174,7 @@ namespace mcr7
             DlyTime, DlyFeedback, DlyHfDamp, DlyLevel,
             InputQtz, PadVelo, NoteOctave, NoteTranspose,
             ScatterType, ScatterDepth,
+            ChainSw, ChainStart, ChainEnd,
             Count
         };
     }
@@ -192,6 +195,7 @@ namespace mcr7
     constexpr int kNumChordTypes = 14;
     int chordIntervals (int type, int* out);   // renvoie le nombre de notes (max 4)
     constexpr int kNumScatterTypes = 10;
+    constexpr int kNumScenes = 16;
     extern const char* const scatterTypeNames[];
     constexpr int kNumNoteValues = 12;
 

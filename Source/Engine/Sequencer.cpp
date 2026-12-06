@@ -37,6 +37,14 @@ namespace mcr7
         sctL.assign ((size_t) maxBlockSize, 0.0f);
         sctR.assign ((size_t) maxBlockSize, 0.0f);
         scatter.prepare (sr);
+        const size_t cap = (size_t) (sr * 64.0);   // 64 s : 16 mesures a 60 BPM
+        if (recL.size() != cap && loopState.load() != LoopRecording && loopState.load() != LoopDone)
+        {
+            recL.assign (cap, 0.0f);
+            recR.assign (cap, 0.0f);
+        }
+        inL.assign ((size_t) maxBlockSize, 0.0f);
+        inR.assign ((size_t) maxBlockSize, 0.0f);
         scratchR.assign ((size_t) maxBlockSize, 0.0f);
         for (auto& pe : pending) pe.used = false;
     }
@@ -50,9 +58,103 @@ namespace mcr7
         fifo.finishedWrite (n1 + n2);
     }
 
+    void MachineEngine::captureInput (const float* l, const float* r, int n)
+    {
+        if ((int) inL.size() < n) { inL.resize ((size_t) n); inR.resize ((size_t) n); }
+        inN = n;
+        for (int i = 0; i < n; ++i)
+        {
+            inL[(size_t) i] = l != nullptr ? l[i] : 0.0f;
+            inR[(size_t) i] = r != nullptr ? r[i] : (l != nullptr ? l[i] : 0.0f);
+        }
+    }
+
+    // ------------------------------------------------------------------ scenes
+    void MachineEngine::recallScene (int sc)
+    {
+        if (! juce::isPositiveAndBelow (sc, kNumScenes)) return;
+        const auto& scene = project.scenes[(size_t) sc];
+        if (! scene.used.load()) return;
+
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            auto& tr = project.tracks[(size_t) t];
+            const int c = scene.clip[(size_t) t].load();
+            if (running)
+            {
+                if (c >= 0) tr.queuedClip.store (c);
+                else tr.queuedClip.store (tr.running.load() ? -2 : -1);
+            }
+            else
+            {
+                if (c >= 0) { tr.currentClip.store (c); tr.running.store (true); }
+                else tr.running.store (false);
+                tr.queuedClip.store (-1);
+            }
+        }
+        project.global.set (globalDefs, GlobalP::Bpm, scene.bpm.load());
+        project.currentScene.store (sc);
+        sceneBarsLeft = juce::jmax (1, (int) scene.bars.load());
+    }
+
+    int MachineEngine::nextChainScene()
+    {
+        int a = project.global.get (GlobalP::ChainStart) - 1;
+        int b = project.global.get (GlobalP::ChainEnd) - 1;
+        if (b < a) std::swap (a, b);
+        const int cur = project.currentScene.load();
+        int from = (chainFromStart || cur < a || cur > b) ? a : cur + 1;
+        chainFromStart = false;
+        const int span = b - a + 1;
+        for (int i = 0; i < span; ++i)
+        {
+            const int sc = a + ((from - a + i) % span + span) % span;
+            if (project.scenes[(size_t) sc].used.load()) return sc;
+        }
+        return -1;
+    }
+
+    // ------------------------------------------------------------------ LOOPER
+    void MachineEngine::renderLoopers (double p0, double spq, int n)
+    {
+        if (! running) return;
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            auto& tr = project.tracks[(size_t) t];
+            if (tr.type.load() != Choices::TrackLooper || ! tr.running.load()) continue;
+            const int c = tr.currentClip.load();
+            if (loopState.load() == LoopRecording && loopTrack.load() == t && loopClip.load() == c) continue;
+            const auto& clip = tr.clips[(size_t) c];
+            const auto* smp = clip.loop.load();
+            if (smp == nullptr) continue;
+
+            const int N = smp->buffer.getNumSamples();
+            if (N < 2) continue;
+            const float* sL = smp->buffer.getReadPointer (0);
+            const float* sR = smp->buffer.getReadPointer (smp->buffer.getNumChannels() > 1 ? 1 : 0);
+            // la boucle est calee sur le tempo : sa longueur (en mesures) suit la position du morceau
+            const double lenQ = 4.0 * juce::jmax (1, clip.settings.get (ClipP::LoopBars));
+            float* bL = busL[(size_t) t].data();
+            float* bR = busR[(size_t) t].data();
+            for (int i = 0; i < n; ++i)
+            {
+                const double ppq = p0 + i / spq;
+                const double ph = ppq - std::floor (ppq / lenQ) * lenQ;
+                const double pos = ph / lenQ * N;
+                int i0 = juce::jlimit (0, N - 1, (int) pos);
+                const int i1 = (i0 + 1) % N;
+                const float fr = (float) (pos - i0);
+                bL[i] += sL[i0] + fr * (sL[i1] - sL[i0]);
+                bR[i] += sR[i0] + fr * (sR[i1] - sR[i0]);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ transport
     void MachineEngine::startPlayback (double ppq)
     {
+        sceneBarsLeft = 0;
+        chainFromStart = true;
         for (int t = 0; t < kNumTracks; ++t) arpRelease (t, ppq, 0);
         running = true;
         applyQueued();
@@ -155,6 +257,25 @@ namespace mcr7
                         tr.running.store (! tr.running.load());
                     break;
 
+                case UiEvent::LoopRec:
+                    if (loopState.load() == LoopIdle)
+                    {
+                        loopTrack.store (t);
+                        loopClip.store (juce::jlimit (0, kClipsPerTrack - 1, (int) e.a));
+                        loopProgress.store (0.0f);
+                        loopState.store (LoopArmed);
+                    }
+                    break;
+
+                case UiEvent::LoopCancel:
+                    if (loopState.load() == LoopArmed || loopState.load() == LoopRecording)
+                        loopState.store (LoopIdle);
+                    break;
+
+                case UiEvent::SceneRecall:
+                    recallScene (e.a);
+                    break;
+
                 case UiEvent::Panic:
                 default:
                     for (auto& tn : tones) tn.kill();
@@ -172,6 +293,7 @@ namespace mcr7
     // ------------------------------------------------------------------ jeu en direct + enregistrement
     void MachineEngine::liveNoteOn (int t, int note, int vel, double ppq, int sample)
     {
+        if (project.tracks[(size_t) t].type.load() == Choices::TrackLooper) return;
         const bool drum = project.tracks[(size_t) t].type.load() == Choices::TrackDrum;
         if (drum)
         {
@@ -505,7 +627,7 @@ namespace mcr7
         for (int t = 0; t < kNumTracks; ++t)
         {
             auto& tr = project.tracks[(size_t) t];
-            if (! tr.running.load())
+            if (! tr.running.load() || tr.type.load() == Choices::TrackLooper)
                 continue;
 
             auto& clip = tr.clips[(size_t) tr.currentClip.load()];
@@ -716,6 +838,33 @@ namespace mcr7
                 for (auto& tn : tones) tn.allNotesOff();
         }
 
+        // ---- SCENE CHAIN : a chaque mesure, passe a la scene suivante quand la duree est ecoulee
+        {
+            const double bar = std::ceil (p0 / 4.0 - 1.0e-9) * 4.0;
+            const bool barHere = running && bar < p1;
+            if (barHere && project.global.get (GlobalP::ChainSw) == 1)
+            {
+                if (sceneBarsLeft <= 0)
+                {
+                    const int next = nextChainScene();
+                    if (next >= 0) recallScene (next);
+                }
+                --sceneBarsLeft;
+            }
+
+            // ---- LOOPER : l'enregistrement commence sur une mesure
+            if (loopState.load() == LoopArmed && barHere)
+            {
+                const auto& lt = project.tracks[(size_t) loopTrack.load()];
+                const int bars = juce::jmax (1, lt.clips[(size_t) loopClip.load()].settings.get (ClipP::LoopBars));
+                recLen = juce::jlimit (1, (int) recL.size(), (int) std::lround (bars * 4.0 * spq));
+                recPos = -juce::jlimit (0, n, (int) ((bar - p0) * spq));   // negatif : debut plus loin dans ce bloc
+                loopState.store (LoopRecording);
+            }
+            if (loopState.load() == LoopRecording && ! running)
+                loopState.store (LoopIdle);   // arret pendant l'enregistrement : annule
+        }
+
         // ---- sequenceur (lancement des clips a la mesure)
         if (running)
         {
@@ -787,6 +936,8 @@ namespace mcr7
             dispatch (e);
         }
         renderAll (cursor, n - cursor);
+
+        renderLoopers (p0, spq, n);
 
         // ---- MFX de chaque piste (celui du son ou celui du kit)
         for (int t = 0; t < kNumTracks; ++t)
@@ -862,6 +1013,23 @@ namespace mcr7
         // ---- sortie
         const float pl = (float) project.global.get (GlobalP::ProjLevel) / 100.0f;
         const float master = pl * pl;
+
+        // ---- LOOPER : enregistre la sortie (RESAMPLE) ou l'entree audio (INPUT)
+        if (loopState.load() == LoopRecording)
+        {
+            const bool input = project.tracks[(size_t) loopTrack.load()].mix.get (TrackP::LoopSrc) == Choices::LoopInput;
+            const bool haveIn = input && inN >= n;
+            for (int i = 0; i < n && recPos < recLen; ++i, ++recPos)
+            {
+                if (recPos < 0) continue;
+                recL[(size_t) recPos] = input ? (haveIn ? inL[(size_t) i] : 0.0f) : mixL[(size_t) i] * master;
+                recR[(size_t) recPos] = input ? (haveIn ? inR[(size_t) i] : 0.0f) : mixR[(size_t) i] * master;
+            }
+            loopProgress.store ((float) juce::jmax (0, recPos) / (float) juce::jmax (1, recLen));
+            if (recPos >= recLen)
+                loopState.store (LoopDone);
+        }
+        inN = 0;
         auto safety = [] (float x)
         {
             // limiteur doux au-dela de 0 dBFS pour proteger les oreilles

@@ -28,7 +28,7 @@ namespace mcr7::ui
         bool keyPressed (const juce::KeyPress&) override;
 
     private:
-        enum class PadMode { Clip, Seq, Note, Scatter };
+        enum class PadMode { Clip, Seq, Note, Scatter, Scene };
         enum class Bank { Sound, Filter, Mod, Fx };
 
         // Liaison d'un potentiometre C1-C4 a un parametre
@@ -51,6 +51,7 @@ namespace mcr7::ui
         // etat
         int  selTrack() const;
         bool isDrum (int track) const;
+        bool isLooper (int track) const;
         Track& track (int t) { return project.tracks[(size_t) t]; }
         Clip& currentClip (int t) { return track (t).clips[(size_t) track (t).currentClip.load()]; }
         int  selInst() const;
@@ -102,6 +103,11 @@ namespace mcr7::ui
         void openTempo();
         void openNoteSetting();
         void openScatterEdit();
+        void openLooperEdit();
+        void openSceneEdit();
+        void finishLoopRecording();
+        void chooseLoopFile();
+        void exportLoop (int t, int c);
         void openStepRange();
         void scatterPad (int pad);
         void openRecSetting();

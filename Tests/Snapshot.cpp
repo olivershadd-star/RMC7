@@ -134,6 +134,18 @@ int main()
     findDisplay (*ed)->onTabClicked (2);
     snap (*ed, "11_note_arp");
     click (*ed, "EXIT");
+
+    // SCENES : CLIP deux fois, memorise la scene 1
+    click (*ed, "SEQ"); click (*ed, "CLIP"); click (*ed, "CLIP");
+    click (*ed, "SHIFT"); pads[0]->onPress (0, {});
+    snap (*ed, "12_scene");
+
+    // LOOPER sur la piste 4
+    proc.getProject().tracks[3].type.store (mcr7::Choices::TrackLooper);
+    click (*ed, "4");
+    click (*ed, "SHIFT"); click (*ed, "SOUND");
+    snap (*ed, "13_looper");
+    click (*ed, "EXIT");
     ed.reset();
     return 0;
 }

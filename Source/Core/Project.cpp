@@ -8,6 +8,7 @@ namespace mcr7
     void Clip::clear()
     {
         settings.reset (clipDefs);
+        loop.store (nullptr);
         for (auto& l : motion) l.clear();
         for (auto& s : tone) s.clear();
         for (auto& row : drum)
@@ -17,6 +18,8 @@ namespace mcr7
 
     bool Clip::hasContent() const noexcept
     {
+        if (loop.load (std::memory_order_relaxed) != nullptr)
+            return true;
         for (auto& s : tone)
             if (! s.isEmpty())
                 return true;
@@ -64,6 +67,7 @@ namespace mcr7
         }
         for (int i = 0; i < ClipP::Count; ++i)
             settings.v[(size_t) i].store (o.settings.get (i), std::memory_order_relaxed);
+        loop.store (o.loop.load());
 
         for (size_t s = 0; s < tone.size(); ++s)
         {
@@ -152,6 +156,8 @@ namespace mcr7
         Mfx::setType (globalMfx, Mfx::SuperFilter);
         globalMfxOn.store (false);
         name = "INIT PROJECT";
+        for (auto& sc : scenes) sc.clear();
+        currentScene.store (-1);
 
         for (int t = 0; t < kNumTracks; ++t)
         {
@@ -186,7 +192,7 @@ namespace mcr7
             return nullptr;
         }
 
-        const auto maxLen = (juce::int64) (reader->sampleRate * 30.0); // 30 s max
+        const auto maxLen = (juce::int64) (reader->sampleRate * 120.0); // 2 min max (boucles longues)
         const int len = (int) juce::jmin (reader->lengthInSamples, maxLen);
         if (len <= 0)
         {
@@ -256,6 +262,41 @@ namespace mcr7
         in.reset();
         auto s = makeSynthDrum (synthIndex, 48000.0);
         in.layers[0].sample.store (s != nullptr ? storeSample (std::move (s)) : nullptr);
+    }
+
+    bool Project::loadLoop (int t, int c, const juce::File& file, juce::String& error)
+    {
+        auto* s = loadSample (file, error);
+        if (s == nullptr) return false;
+        auto& clip = tracks[(size_t) t].clips[(size_t) c];
+        clip.loop.store (s);
+
+        // nombre de mesures devine a partir de la duree et du tempo (1, 2, 4, 8 ou 16)
+        const double seconds = s->buffer.getNumSamples() / s->sampleRate;
+        const double bars = seconds * global.get (GlobalP::Bpm) / 60.0 / 4.0;
+        int best = 1;
+        for (int b : { 1, 2, 4, 8, 16 })
+            if (std::abs (std::log2 (bars / b)) < std::abs (std::log2 (bars / best))) best = b;
+        clip.settings.set (clipDefs, ClipP::LoopBars, best);
+        return true;
+    }
+
+    void Project::storeScene (int sc)
+    {
+        if (! juce::isPositiveAndBelow (sc, kNumScenes)) return;
+        auto& scene = scenes[(size_t) sc];
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            const auto& tr = tracks[(size_t) t];
+            const int q = tr.queuedClip.load();
+            int c = tr.running.load() ? tr.currentClip.load() : -1;
+            if (q >= 0) c = q;
+            if (q == -2) c = -1;
+            scene.clip[(size_t) t].store ((int8_t) c);
+        }
+        scene.bpm.store ((int16_t) global.get (GlobalP::Bpm));
+        scene.used.store (true);
+        currentScene.store (sc);
     }
 
     void Project::loadDefaultKit (int t)
@@ -531,11 +572,28 @@ namespace mcr7
                     cv.setProperty ("drum", packClip (clip, true), nullptr);
                 }
                 writeMotion (cv, clip);
+                if (auto* lp = clip.loop.load()) cv.setProperty ("loop", lp->path, nullptr);
                 tv.appendChild (cv, nullptr);
             }
 
             root.appendChild (tv, nullptr);
         }
+
+        juce::ValueTree sv ("SCENES");
+        for (int i = 0; i < kNumScenes; ++i)
+        {
+            const auto& sc = scenes[(size_t) i];
+            if (! sc.used.load()) continue;
+            juce::ValueTree one ("SCENE");
+            one.setProperty ("index", i, nullptr);
+            one.setProperty ("bpm", (int) sc.bpm.load(), nullptr);
+            one.setProperty ("bars", (int) sc.bars.load(), nullptr);
+            juce::String clips;
+            for (int t = 0; t < kNumTracks; ++t) clips << (int) sc.clip[(size_t) t].load() << (t < kNumTracks - 1 ? "," : "");
+            one.setProperty ("clips", clips, nullptr);
+            sv.appendChild (one, nullptr);
+        }
+        root.appendChild (sv, nullptr);
         return root;
     }
 
@@ -547,6 +605,20 @@ namespace mcr7
         global.reset (globalDefs);
         for (auto& tr : tracks)
             tr.reset();
+        for (auto& sc : scenes) sc.clear();
+        currentScene.store (-1);
+        for (auto one : root.getChildWithName ("SCENES"))
+        {
+            const int i = (int) one.getProperty ("index", -1);
+            if (! juce::isPositiveAndBelow (i, kNumScenes)) continue;
+            auto& sc = scenes[(size_t) i];
+            sc.used.store (true);
+            sc.bpm.store ((int16_t) (int) one.getProperty ("bpm", 120));
+            sc.bars.store ((int8_t) juce::jlimit (1, 64, (int) one.getProperty ("bars", 4)));
+            auto parts = juce::StringArray::fromTokens (one.getProperty ("clips").toString(), ",", "");
+            for (int t = 0; t < kNumTracks && t < parts.size(); ++t)
+                sc.clip[(size_t) t].store ((int8_t) juce::jlimit (-1, kClipsPerTrack - 1, parts[t].getIntValue()));
+        }
 
         name = root.getProperty ("name", "INIT PROJECT").toString();
         readParams (root.getChildWithName ("GLOBAL"), globalDefs, global);
@@ -563,7 +635,7 @@ namespace mcr7
                 continue;
 
             auto& tr = tracks[(size_t) t];
-            tr.type.store (juce::jlimit (0, 1, (int) tv.getProperty ("type", 0)));
+            tr.type.store (juce::jlimit (0, 2, (int) tv.getProperty ("type", 0)));
             tr.running.store ((bool) tv.getProperty ("running", true));
             tr.currentClip.store (juce::jlimit (0, kClipsPerTrack - 1, (int) tv.getProperty ("clip", 0)));
             readParams (tv.getChildWithName ("MIX"), trackDefs, tr.mix);
@@ -583,6 +655,8 @@ namespace mcr7
                 if (child.hasProperty ("tone")) unpackClip (clip, child.getProperty ("tone").toString(), false);
                 if (child.hasProperty ("drum")) unpackClip (clip, child.getProperty ("drum").toString(), true);
                 readMotion (child, clip);
+                if (child.hasProperty ("loop"))
+                    clip.loop.store (sampleFromPath (child.getProperty ("loop").toString()));
             }
         }
     }

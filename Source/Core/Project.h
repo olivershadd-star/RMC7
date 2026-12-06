@@ -128,6 +128,7 @@ namespace mcr7
         MotionLane* findOrCreateLane (int kind, int param, int inst) noexcept;
         std::array<ToneStep, kMaxSteps> tone;
         std::array<std::array<DrumCell, kDrumInsts>, kMaxSteps> drum;
+        std::atomic<SampleData*> loop { nullptr };   // piste LOOPER : la boucle audio (possedee par sampleStore)
 
         void clear();
         bool hasContent() const noexcept;
@@ -185,6 +186,19 @@ namespace mcr7
         void reset();
     };
 
+    // ---------------------------------------------------------------- Scene
+    // Une scene retient le clip de chaque piste (-1 = piste arretee), le tempo et sa duree dans l'enchainement.
+    struct Scene
+    {
+        std::array<std::atomic<int8_t>, kNumTracks> clip;
+        std::atomic<int16_t> bpm { 120 };
+        std::atomic<int8_t>  bars { 4 };
+        std::atomic<bool>    used { false };
+
+        Scene() { for (auto& c : clip) c.store (-1); }
+        void clear() noexcept { for (auto& c : clip) c.store (-1); bpm.store (120); bars.store (4); used.store (false); }
+    };
+
     // ---------------------------------------------------------------- Projet
     class Project
     {
@@ -196,6 +210,8 @@ namespace mcr7
         MfxSlot globalMfx;                          // MULTI FX global (bouton MULTI FX)
         std::atomic<bool> globalMfxOn { false };
         std::atomic<bool> scatterOn { false };      // bouton SCATTER (non sauvegarde)
+        std::array<Scene, kNumScenes> scenes;
+        std::atomic<int> currentScene { -1 };
         juce::String name { "INIT PROJECT" };
 
         void reset();
@@ -207,6 +223,11 @@ namespace mcr7
         bool loadPcmSample (int track, int partial, const juce::File& file, juce::String& error);
         void loadDefaultKit (int track);
         void setSynthDrum (int track, int inst, int synthIndex);   // un son du generateur ANKS sur un pad
+
+        // Piste LOOPER
+        bool loadLoop (int track, int clip, const juce::File& file, juce::String& error);
+        SampleData* adoptLoop (std::unique_ptr<SampleData> s) { return storeSample (std::move (s)); }
+        void storeScene (int scene);                // retient l'etat actuel des pistes dans la scene
 
         // Fichiers de son et de kit (.mcr7tone / .mcr7kit)
         juce::ValueTree toneToValueTree (int track) const;

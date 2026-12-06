@@ -1,9 +1,9 @@
-## MCR7 v0.5.0 — SCATTER, arpège, accords, 128 sons
+## MCR7 v0.6.0 — LOOPER et scènes
 
-**Télécharge le fichier `MCR7-v0.5.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.6.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-- **SCATTER** : 10 effets de lecture calés sur le tempo. Appuie sur SCATTER, puis sur un pad 1 à 10 ; VALUE règle la profondeur
-- **Arpégiateur** par piste (UP, DOWN, UP&DOWN, RANDOM, AS PLAYED, 1 à 4 octaves) : SHIFT + NOTE
-- **Accords** : 14 types et renversements, une touche joue tout l'accord (marche aussi avec l'arpège)
-- **FIRST/LAST STEP** : SHIFT + SEQ pour ne jouer qu'une partie du clip
-- **128 sons ANKS** en 9 catégories : BASS, LEAD, PAD, KEYS, PLUCK, STRINGS, BELL, SEQ, FX
+- **Piste LOOPER** (TRACK SEL EDIT → Type LOOPER) : VALUE choisit la longueur (1 à 16 mesures), REC enregistre la sortie de la machine ou l'entrée audio à partir de la mesure suivante
+- Chaque boucle est gardée en **WAV 24 bits** dans `Documents/MCR7/Loops` : idéal pour se faire une banque de loops
+- Glisse un WAV sur une piste LOOPER pour le jouer calé sur le tempo
+- **16 scènes** : CLIP deux fois, SHIFT + pad pour mémoriser, pad pour rappeler
+- **SCENE CHAIN** (SHIFT + CLIP en mode scène) : les scènes s'enchaînent toutes seules, c'est le mode morceau

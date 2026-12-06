@@ -2,7 +2,8 @@
 #include "UI/PluginEditor.h"
 
 MCR7Processor::MCR7Processor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+    : AudioProcessor (BusesProperties().withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+                                     .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
     project = std::make_unique<mcr7::Project>();
     engine  = std::make_unique<mcr7::MachineEngine> (*project);
@@ -16,7 +17,9 @@ void MCR7Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
 bool MCR7Processor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+    const auto in  = layouts.getMainInputChannelSet();
+    const bool inOk = in.isDisabled() || in == juce::AudioChannelSet::stereo() || in == juce::AudioChannelSet::mono();
+    return inOk && (out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono());
 }
 
 void MCR7Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -47,6 +50,15 @@ void MCR7Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     hostTransport.store (host.valid);
     hostPlaying.store (host.valid && host.playing);
+
+    // entree audio (source INPUT de la piste LOOPER) : copiee avant que la sortie ne l'ecrase
+    if (getTotalNumInputChannels() > 0)
+    {
+        auto in = getBusBuffer (buffer, true, 0);
+        if (in.getNumChannels() > 0)
+            engine->captureInput (in.getReadPointer (0), in.getNumChannels() > 1 ? in.getReadPointer (1) : nullptr,
+                                  buffer.getNumSamples());
+    }
 
     engine->process (buffer, midi, host);
     midi.clear();
