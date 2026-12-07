@@ -11,7 +11,7 @@ namespace mcr7
         const char* const offOn[]     = { "OFF", "ON" };
         const char* const oscTypes[]  = { "VA", "SuperSAW", "NOISE" };
         const char* const vaWaves[]   = { "SAW", "SQR", "TRI", "SIN", "RAMP", "JUNO", "TRI2", "TRI3", "SIN2" };
-        const char* const fltTypes[]  = { "OFF", "LPF", "BPF", "HPF", "PKG" };
+        const char* const fltTypes[]  = { "OFF", "LPF", "BPF", "HPF", "PKG", "COMB", "FORMANT" };
         const char* const slopes[]    = { "-12dB", "-24dB" };
         const char* const lfoWaves[]  = { "SIN", "TRI", "SAW-UP", "SAW-DW", "SQR", "RND", "S&H" };
         const char* const scales[]    = { "1/8", "1/16", "1/32", "1/4T", "1/8T", "1/16T" };
@@ -37,7 +37,13 @@ namespace mcr7
     namespace
     {
         const char* const structs[]   = { "OFF", "SYNC", "RING", "XMOD", "XMOD2" };
-        const char* const oscTypes2[] = { "VA", "PCM", "SuperSAW", "NOISE" };
+        const char* const oscTypes2[] = { "VA", "PCM", "SuperSAW", "NOISE", "FM", "WAVETABLE", "STRING", "METAL" };
+        const char* const noiseColors[] = { "WHITE", "PINK", "BROWN", "CRACKLE", "METAL" };
+        const char* const fmRatioNames[] = { "0.5", "1", "1.5", "2", "2.5", "3", "3.5", "4", "5", "6", "7", "8", "9", "11", "13",
+                                             "1.41", "1.73", "2.24", "2.76", "3.14", "3.59", "4.19", "5.40", "7.13" };
+        const char* const exciteTypes[] = { "NOISE", "CLICK", "SOFT", "SCRAPE" };
+        const char* const metalModels[] = { "BELL", "GONG", "PLATE", "PIPE", "BAR", "CRACKED", "TIN", "ANVIL" };
+        const char* const driveTypes[]  = { "OFF", "SOFT", "HARD", "FOLD", "BIT" };
         const char* const models[]    = { "TVF", "VCF" };
         const char* const vcfTypes[]  = { "TYPE-JP", "TYPE-M", "TYPE-P" };
         const char* const slopes3[]   = { "-12dB", "-18dB", "-24dB" };
@@ -132,7 +138,28 @@ namespace mcr7
             };
 
             set (Switch,     "sw",       "Partial Switch", "OSC", 0, 1, 0, Fmt::Choice, offOn);
-            set (OscType,    "oscType",  "OSC Type",       "OSC", 0, 3, 0, Fmt::Choice, oscTypes2);
+            set (OscType,    "oscType",  "OSC Type",       "OSC", 0, 7, 0, Fmt::Choice, oscTypes2);
+            set (NoiseColor, "noiseCol", "Noise Color",    "OSC", 0, 4, 0, Fmt::Choice, noiseColors);
+            set (FmRatio,    "fmRatio",  "FM Ratio",       "FM", 0, kNumFmRatios - 1, 3, Fmt::Choice, fmRatioNames);
+            set (FmFine,     "fmFine",   "FM Fine",        "FM", -50, 50, 0, Fmt::Signed);
+            set (FmIndex,    "fmIndex",  "FM Index",       "FM", 0, 127, 40);
+            set (FmFeedback, "fmFb",     "FM Feedback",    "FM", 0, 127, 0);
+            set (FmEnvDepth, "fmEnv",    "FM Env Depth",   "FM", 0, 127, 0);
+            set (FmDecay,    "fmDecay",  "FM Env Decay",   "FM", 0, 1023, 500);
+            set (WtTable,    "wtTable",  "Wavetable",      "WTABLE", 0, kNumWavetables - 1, 0, Fmt::Choice, wavetableNames);
+            set (WtPos,      "wtPos",    "Position",       "WTABLE", 0, 127, 0);
+            set (WtLfo,      "wtLfo",    "Pos LFO1",       "WTABLE", -63, 63, 0, Fmt::Signed);
+            set (WtEnv,      "wtEnv",    "Pos FEnv",       "WTABLE", -63, 63, 0, Fmt::Signed);
+            set (PlkExcite,  "plkExc",   "String Excite",  "PHYSICAL", 0, 3, 0, Fmt::Choice, exciteTypes);
+            set (PlkBright,  "plkBrt",   "String Bright",  "PHYSICAL", 0, 127, 70);
+            set (PlkDecay,   "plkDec",   "String Decay",   "PHYSICAL", 0, 127, 90);
+            set (PlkStiff,   "plkStf",   "String Stiff",   "PHYSICAL", 0, 127, 0);
+            set (MetModel,   "metModel", "Metal Model",    "PHYSICAL", 0, kNumMetalModels - 1, 0, Fmt::Choice, metalModels);
+            set (MetDecay,   "metDec",   "Metal Decay",    "PHYSICAL", 0, 127, 80);
+            set (MetBright,  "metBrt",   "Metal Bright",   "PHYSICAL", 0, 127, 70);
+            set (MetInharm,  "metInh",   "Metal Inharm",   "PHYSICAL", 0, 127, 0);
+            set (DriveType,  "drvType",  "Drive Type",     "DRIVE", 0, 4, 0, Fmt::Choice, driveTypes);
+            set (Drive,      "drive",    "Drive",          "DRIVE", 0, 127, 40);
             set (VaWave,     "vaWave",   "VA Waveform",    "OSC", 0, 8, 0, Fmt::Choice, vaWaves);
             set (PulseWidth, "pw",       "Pulse Width",    "OSC", 0, 127, 0);
             set (PwmDepth,   "pwm",      "PWM (LFO1)",     "OSC", 0, 127, 0);
@@ -162,7 +189,7 @@ namespace mcr7
             set (VelHi, "velHi", "Velo Range Hi","RANGE", 1, 127, 127);
 
             set (FltModel,  "fltModel", "Filter Model",  "FILTER", 0, 1, 0, Fmt::Choice, models);
-            set (TvfType,   "tvfType",  "TVF Type",      "FILTER", 0, 4, 1, Fmt::Choice, fltTypes);
+            set (TvfType,   "tvfType",  "TVF Type",      "FILTER", 0, 6, 1, Fmt::Choice, fltTypes);
             set (VcfType,   "vcfType",  "VCF Type",      "FILTER", 0, 2, 0, Fmt::Choice, vcfTypes);
             set (FltSlope,  "slope",    "Filter Slope",  "FILTER", 0, 2, 0, Fmt::Choice, slopes3);
             set (Cutoff,    "cutoff",   "Cutoff",        "FILTER", 0, 1023, 800);
@@ -363,6 +390,11 @@ namespace mcr7
         { "mEqHiF",     "High Freq",    "M.EQ",  2000, 16000, 8000, Fmt::Number },
         { "mEqHiG",     "High Gain",    "M.EQ",   -15,   15,   0, Fmt::Signed },
     };
+
+    const float fmRatioValues[] = { 0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f, 11.0f, 13.0f,
+                                    1.41f, 1.73f, 2.24f, 2.76f, 3.14f, 3.59f, 4.19f, 5.40f, 7.13f };
+    const char* const wavetableNames[] = { "SAW>SQR", "PULSE", "SYNC", "FOLD", "FORMANT", "GROWL",
+                                           "METAL", "DIGITAL", "HOLLOW", "CRUSH", "RESO", "NOISE" };
 
     const char* const scatterTypeNames[] = { "STUTTER", "REPEAT", "REVERSE", "GATE", "TAPE STOP",
                                              "HALF SPEED", "ROLL", "BREAK", "GLITCH", "CHAOS" };

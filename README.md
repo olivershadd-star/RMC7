@@ -56,23 +56,25 @@ La façade reprend celle du MC-101, bouton pour bouton, au format de la machine 
 
 ---
 
-## Ce que contient la machine (v0.8)
+## Ce que contient la machine (v0.9)
 
 **Piste TONE : le synthé, organisé comme ZEN-Core**
-- Jusqu'à **4 partials** par son. Chacun a son oscillateur (VA 9 formes, SuperSAW, NOISE ou **PCM** avec ton propre sample), son pitch, son filtre, son ampli, 2 LFO, 2 Step LFO et un EQ.
+- Jusqu'à **4 partials** par son. Chacun a sa source, son pitch, son filtre, son ampli, 2 LFO, 2 Step LFO et un EQ.
+- **8 sources** : VA (9 formes), SuperSAW, NOISE (blanc, rose, brun, crépitant, métallique), **PCM** (ton sample), **FM** (2 opérateurs, feedback, enveloppe d'index), **WAVETABLE** (12 tables calculées, position modulable), **STRING** (corde pincée, frottée ou raclée) et **METAL** (8 modèles de résonateurs : cloche, gong, plaque, tuyau, barre, cloche fêlée, tôle, enclume).
+- **DRIVE** par partial, avant le filtre : SOFT, HARD, FOLD (repliement), BIT.
 - **STRUCTURE** des paires 1-2 et 3-4 : SYNC, RING, XMOD, XMOD2.
-- Filtre **TVF** (LPF, BPF, HPF, PKG) ou **VCF** (TYPE-JP, TYPE-M, TYPE-P en -12/-18/-24 dB), plus un HPF séparé.
+- Filtre **TVF** (LPF, BPF, HPF, PKG, **COMB** métallique, **FORMANT** voyelles) ou **VCF** (TYPE-JP, TYPE-M, TYPE-P en -12/-18/-24 dB), plus un HPF séparé.
 - Enveloppes à la Roland (T1-T4, L0-L4) pour le pitch, le filtre et l'ampli.
 - Unison 2 à 8 voix, zones de clavier et de vélocité par partial, Analog Feel.
 - **MATRIX** : vélocité, molette, aftertouch, CC74, note ou pitch bend vers 12 destinations.
 - Les boutons C1-C4 agissent sur tout le son à la fois (décalages de cutoff, résonance, enveloppes, LFO).
-- **Banque ANKS** de 128 sons originaux en 9 catégories (BASS, LEAD, PAD, KEYS, PLUCK, STRINGS, BELL, SEQ, FX) + sauvegarde de tes sons (`.mcr7tone`).
+- **Banque ANKS de 328 sons** : d'abord 200 sons sombres pour la techno lourde, l'industriel et l'ambient (DARK BASS, INDUS, DRONE, METAL, DIST LEAD, FM DARK, ATMOS, ORGANIC), puis les 128 sons de base. Sauvegarde de tes sons (`.mcr7tone`).
 - **CHORD** (14 accords, renversements) et **ARPEGGIO** (UP, DOWN, UP&DOWN, RANDOM, AS PLAYED, 1 à 4 octaves) par piste : SHIFT + NOTE (SETTING).
 
 **Piste DRUM : les instruments**
 - 16 instruments, chacun avec **3 couches** de samples (WAVE 1-3) : fondu selon la vélocité, accord, niveau, pan, début/fin, reverse, gain.
 - Enveloppes de pitch, de filtre et d'ampli, filtre multimode, Voice MULTI/SINGLE, Env Mode NO-SUS/SUSTAIN, mute groups.
-- **9 kits ANKS** fabriqués par synthèse (ANKS, 808 STYLE, 909 STYLE, ELECTRO, INDUS, LO-FI, PERCUSSION, GLITCH, MINIMAL) + sauvegarde de tes kits (`.mcr7kit`).
+- **13 kits ANKS** fabriqués par synthèse (ANKS, 808 STYLE, 909 STYLE, ELECTRO, INDUS, LO-FI, PERCUSSION, GLITCH, INDUS METAL, DARK TECHNO, RUST, NOISE, MINIMAL) + sauvegarde de tes kits (`.mcr7kit`).
 
 **Effets (MULTI FX)** : 30 effets qui sculptent le son
 - Filtres : SUPER FILTER, MULTI MODE FILTER, STEP FILTER, ISOLATOR

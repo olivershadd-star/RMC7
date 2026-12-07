@@ -1762,7 +1762,7 @@ namespace mcr7::ui
             return tab;
         };
 
-        for (auto* pg : { "OSC", "PITCH", "FILTER", "FENV", "AMP", "AENV", "LFO1", "LFO2", "STEP1", "STEP2", "EQ", "RANGE" })
+        for (auto* pg : { "OSC", "FM", "WTABLE", "PHYSICAL", "DRIVE", "PITCH", "FILTER", "FENV", "AMP", "AENV", "LFO1", "LFO2", "STEP1", "STEP2", "EQ", "RANGE" })
             m->tabs.push_back (partialPage (pg));
 
         m->tabs.push_back (mfxTab ([this]() -> MfxSlot& { return track (selTrack()).tone.mfx; }, false));

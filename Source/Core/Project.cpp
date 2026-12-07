@@ -786,7 +786,9 @@ namespace mcr7
     const char* synthDrumName (int i)
     {
         static const char* names[] = { "KICK", "SNARE", "CLAP", "CL HAT", "OP HAT", "LO TOM", "HI TOM", "RIM",
-                                       "COWBELL", "ZAP", "NOISE", "BLIP", "CRASH", "SHAKER", "CONGA", "SUB 808" };
+                                       "COWBELL", "ZAP", "NOISE", "BLIP", "CRASH", "SHAKER", "CONGA", "SUB 808",
+                                       "DIST KICK", "LONG KICK", "METAL HIT", "SHEET", "PIPE", "ANVIL", "RUST SNARE", "CRUSH SNARE",
+                                       "IRON HAT", "RUST HAT", "IMPACT", "SCRAPE", "GLITCH", "FM PERC", "CLANG", "STATIC" };
         return juce::isPositiveAndBelow (i, kNumSynthDrums) ? names[i] : "";
     }
 
@@ -795,7 +797,22 @@ namespace mcr7
         if (! juce::isPositiveAndBelow (index, kNumSynthDrums))
             return nullptr;
 
-        const double lens[] = { 0.6, 0.35, 0.4, 0.08, 0.5, 0.5, 0.4, 0.06, 0.35, 0.3, 0.6, 0.12, 1.6, 0.18, 0.4, 1.5 };
+        const double lens[] = { 0.6, 0.35, 0.4, 0.08, 0.5, 0.5, 0.4, 0.06, 0.35, 0.3, 0.6, 0.12, 1.6, 0.18, 0.4, 1.5,
+                                0.7, 1.4, 0.9, 0.8, 0.7, 1.0, 0.45, 0.3, 0.09, 0.6, 1.2, 0.7, 0.25, 0.4, 1.3, 0.35 };
+
+        // resonateurs metalliques calcules (somme de partiels qui s'eteignent)
+        auto modal = [] (double t, double f0, const double* ratios, int n, double decay, double bright)
+        {
+            double v = 0.0;
+            for (int k = 0; k < n; ++k)
+                v += std::pow (bright, (double) k) * std::sin (juce::MathConstants<double>::twoPi * f0 * ratios[k] * t)
+                   * std::exp (-t / (decay / (1.0 + k * 0.6)));
+            return v;
+        };
+        static const double plateR[] = { 1.00, 1.59, 2.14, 2.30, 2.65, 2.92, 3.50, 4.15 };
+        static const double pipeR[]  = { 1.00, 2.76, 5.40, 8.93, 13.3 };
+        static const double anvilR[] = { 1.00, 2.83, 3.71, 5.17, 6.62, 7.95, 9.12 };
+        static const double gongR[]  = { 1.00, 1.52, 2.00, 2.61, 3.15, 3.97, 4.70 };
         const int n = (int) (lens[index] * sr);
 
         auto s = std::make_unique<SampleData>();
@@ -807,7 +824,7 @@ namespace mcr7
         auto* d = s->buffer.getWritePointer (0);
         juce::Random rng (1234 + index);
         double phase = 0.0, phase2 = 0.0;
-        float bp1 = 0.0f, bp2 = 0.0f, hp = 0.0f, lastNoise = 0.0f;
+        float bp1 = 0.0f, bp2 = 0.0f, hp = 0.0f, lastNoise = 0.0f, held1 = 0.0f;
 
         for (int i = 0; i < n; ++i)
         {
@@ -932,6 +949,113 @@ namespace mcr7
                     v = (float) std::tanh (1.4 * std::sin (juce::MathConstants<double>::twoPi * phase)) * (float) std::exp (-t * 1.6) * 0.9f;
                     break;
                 }
+                case 16: // kick distordu
+                {
+                    const double f = 42.0 + 160.0 * std::exp (-t * 30.0);
+                    phase += f / sr;
+                    v = (float) (std::sin (juce::MathConstants<double>::twoPi * phase) * std::exp (-t * 5.0));
+                    v += (float) (0.4 * std::exp (-t * 200.0)) * noise;
+                    v = std::tanh (4.5f * v) * 0.8f;
+                    break;
+                }
+                case 17: // kick long qui gronde
+                {
+                    const double f = 38.0 + 90.0 * std::exp (-t * 22.0);
+                    phase += f / sr;
+                    v = (float) (std::sin (juce::MathConstants<double>::twoPi * phase) * std::exp (-t * 2.2));
+                    v = std::tanh (2.2f * v) * 0.9f;
+                    break;
+                }
+                case 18: v = (float) modal (t, 310.0, plateR, 8, 0.35, 0.8) * 0.28f + noise * (float) std::exp (-t * 400.0) * 0.4f; break;   // METAL HIT
+                case 19: // tole : partiels de plaque + bruit metallique
+                {
+                    hp = 0.8f * (hp + noise - lastNoise);
+                    lastNoise = noise;
+                    v = (float) modal (t, 180.0, plateR, 8, 0.4, 0.9) * 0.2f + hp * (float) std::exp (-t * 6.0) * 0.35f;
+                    break;
+                }
+                case 20: v = (float) modal (t, 140.0, pipeR, 5, 0.3, 0.7) * 0.45f; break;    // PIPE
+                case 21: v = (float) modal (t, 420.0, anvilR, 7, 0.5, 0.75) * 0.3f + noise * (float) std::exp (-t * 600.0) * 0.5f; break;   // ANVIL
+                case 22: // caisse claire rouillee
+                {
+                    const double f = 170.0 + 30.0 * std::exp (-t * 40.0);
+                    phase += f / sr;
+                    hp = 0.7f * (hp + noise - lastNoise);
+                    lastNoise = noise;
+                    const float crack = rng.nextFloat() < 0.01f ? noise * 3.0f : 0.0f;
+                    v = (float) (0.5 * std::sin (juce::MathConstants<double>::twoPi * phase) * std::exp (-t * 18.0))
+                      + (hp * 0.6f + crack) * (float) std::exp (-t * 9.0)
+                      + (float) modal (t, 520.0, plateR, 4, 0.08, 0.6) * 0.15f;
+                    v = std::tanh (1.5f * v);
+                    break;
+                }
+                case 23: // caisse claire ecrasee (bits)
+                {
+                    hp = 0.6f * (hp + noise - lastNoise);
+                    lastNoise = noise;
+                    phase += 200.0 / sr;
+                    float x = (float) (0.4 * std::sin (juce::MathConstants<double>::twoPi * phase) * std::exp (-t * 25.0))
+                            + hp * (float) std::exp (-t * 14.0) * 0.8f;
+                    x = std::round (x * 6.0f) / 6.0f;
+                    v = x * 0.8f;
+                    break;
+                }
+                case 24: // charleston de fer (ferme)
+                case 25: // charleston rouille (ouvert)
+                {
+                    static const double fr[6] = { 205.3, 304.4, 369.6, 522.7, 540.0, 800.0 };
+                    float metal = 0.0f;
+                    for (int k = 0; k < 6; ++k) metal += std::fmod (t * fr[k] * 3.1, 1.0) < 0.5 ? 1.0f : -1.0f;
+                    const float mix = metal * 0.15f + noise * (index == 25 ? 0.5f : 0.2f);
+                    hp = 0.9f * (hp + mix - lastNoise);
+                    lastNoise = mix;
+                    const float crack = (index == 25 && rng.nextFloat() < 0.004f) ? 1.5f * noise : 0.0f;
+                    v = (hp + crack) * (float) std::exp (-t * (index == 24 ? 55.0 : 5.0)) * 0.5f;
+                    break;
+                }
+                case 26: // impact : grave + bruit
+                {
+                    const double f = 30.0 + 60.0 * std::exp (-t * 8.0);
+                    phase += f / sr;
+                    bp1 += 0.05f * (noise - bp1);
+                    v = (float) (std::sin (juce::MathConstants<double>::twoPi * phase) * std::exp (-t * 2.5)) * 0.8f
+                      + bp1 * (float) std::exp (-t * 4.0) * 2.0f;
+                    v = std::tanh (1.6f * v);
+                    break;
+                }
+                case 27: // raclement
+                {
+                    const float k = (float) (0.05 + 0.3 * std::abs (std::sin (t * 23.0)));
+                    bp1 += k * (noise - bp1);
+                    bp2 += 0.5f * (bp1 - bp2);
+                    v = (bp1 - bp2) * 3.0f * (float) (std::min (1.0, t / 0.05) * std::exp (-t * 3.0));
+                    break;
+                }
+                case 28: // glitch : bruit numerique hache
+                {
+                    const int seg = (int) (t * 60.0);
+                    const bool on = ((seg * 7919) % 3) != 0;
+                    const float q = std::round (noise * 3.0f) / 3.0f;
+                    v = on ? q * (float) std::exp (-t * 8.0) * 0.7f : 0.0f;
+                    break;
+                }
+                case 29: // percussion FM
+                {
+                    phase2 += 740.0 / sr;
+                    const double idx = 6.0 * std::exp (-t * 30.0);
+                    phase += 230.0 / sr;
+                    v = (float) (std::sin (juce::MathConstants<double>::twoPi * phase + idx * std::sin (juce::MathConstants<double>::twoPi * phase2))
+                                 * std::exp (-t * 12.0)) * 0.8f;
+                    break;
+                }
+                case 30: v = (float) modal (t, 95.0, gongR, 7, 0.6, 0.8) * 0.3f + noise * (float) std::exp (-t * 300.0) * 0.3f; break;   // CLANG
+                case 31: // electricite statique
+                {
+                    if (rng.nextFloat() < 0.02f) held1 = noise;
+                    held1 *= 0.97f;
+                    v = held1 * (float) std::exp (-t * 6.0) * 1.2f;
+                    break;
+                }
                 case 11: // blip
                 default:
                 {
@@ -946,6 +1070,9 @@ namespace mcr7
             if (i > n - fadeOut) v *= (float) (n - i) / (float) fadeOut;
             d[i] = v;
         }
+        // crete ramenee a -1 dB au maximum
+        const float pk = s->buffer.getMagnitude (0, n);
+        if (pk > 0.89f) s->buffer.applyGain (0.89f / pk);
         return s;
     }
 }

@@ -280,5 +280,5 @@ namespace mcr7
     // Kit de base genere par synthese (pas de sons Roland) pour pouvoir jouer tout de suite.
     std::unique_ptr<SampleData> makeSynthDrum (int index, double sampleRate);
     const char* synthDrumName (int index);
-    constexpr int kNumSynthDrums = 16;
+    constexpr int kNumSynthDrums = 32;
 }

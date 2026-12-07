@@ -1,8 +1,8 @@
-## MCR7 v0.8.1 — le format du MC-101
+## MCR7 v0.9.0 — moteur sombre
 
-**Télécharge le fichier `MCR7-v0.8.1-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.9.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-- La fenêtre a le format de la machine : un rectangle large, plus un carré
-- Elle s'ouvre à une taille qui tient dans ton écran
-- Le grand écran du dessus devient optionnel : bouton **ECRAN 2**
-- Les textes des écrans ne se chevauchent plus et ne débordent plus
+- **200 sons sombres** en tête de la banque (VALUE, SHIFT + VALUE pour sauter de catégorie) : DARK BASS, INDUS, DRONE, METAL, DIST LEAD, FM DARK, ATMOS, ORGANIC
+- **Nouvelles sources** dans TONE EDIT : FM, WAVETABLE, STRING (corde), METAL (cloche, gong, plaque, tuyau, enclume…), bruits colorés
+- **DRIVE** par partial (SOFT, HARD, FOLD, BIT) et filtres **COMB** et **FORMANT**
+- **4 kits sombres** : INDUS METAL, DARK TECHNO, RUST, NOISE

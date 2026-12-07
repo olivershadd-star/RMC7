@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v0.9.0 — 2026-12-07
+Moteur sombre.
+- 4 nouvelles sources par partial : FM (2 operateurs), WAVETABLE (12 tables calculees), STRING (corde, Karplus-Strong)
+  et METAL (8 modeles de resonateurs). NOISE : blanc, rose, brun, crepitant, metallique.
+- DRIVE par partial (SOFT, HARD, FOLD, BIT) avant le filtre ; filtres COMB et FORMANT.
+- 200 sons sombres (DARK BASS, INDUS, DRONE, METAL, DIST LEAD, FM DARK, ATMOS, ORGANIC), en tete de la banque (328 sons).
+- 16 nouveaux sons de batterie et 4 kits : INDUS METAL, DARK TECHNO, RUST, NOISE.
+- Les sons de batterie generes ne depassent plus -1 dB.
+
 ## v0.8.1 — 2026-12-06
 - La fenetre reprend le format du MC-101 (rectangle large, 1460 x 600) au lieu d'un carre.
 - Elle s'ouvre a une taille qui tient dans l'ecran (mise a l'echelle de Windows comprise).
@@ -94,6 +103,6 @@ Première version jouable.
 - Projet : sauvegarde dans le set Ableton et en fichier .mcr7 ; glisser-deposer de samples et de projets.
 
 ## Prevu
-- v0.9 : import des projets MC-101 (.mpj), d'autres MFX ZEN-Core.
+- v0.10 : import des projets MC-101 (.mpj), d'autres MFX ZEN-Core.
 - v1.0 : finitions et reglages compares a l'oreille.
 - v2.0 : version 8 pistes.

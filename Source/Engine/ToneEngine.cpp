@@ -15,6 +15,15 @@ namespace mcr7
     void ToneEngine::prepare (double sampleRate)
     {
         sr = sampleRate;
+        // tables calculees ici (pas dans le thread audio)
+        dsp::WavetableBank::get();
+        dsp::fastSin (0.0);
+        for (auto& v : voices)
+            for (auto& st : v.p)
+            {
+                if (st.line.size() != 4096) st.line.assign (4096, 0.0f);
+                if (st.comb.size() != 4096) st.comb.assign (4096, 0.0f);
+            }
         kill();
     }
 
@@ -177,6 +186,27 @@ namespace mcr7
             st.aenv.from = st.aenv.value = keep;
             st.fenv.noteOn();
             st.penv.noteOn();
+
+            // nouvelles sources : depart de la note
+            st.fmEnv = 1.0f;
+            if (! wasOn) { st.fmC = st.fmM = 0.0; st.fmLast = 0.0f; st.wtPhase = 0.0; }
+            if (s.v[OscType] == Choices::OscPluck)
+            {
+                if (! wasOn) { std::fill (st.line.begin(), st.line.end(), 0.0f); st.plkLp = st.plkApX = st.plkApY = 0.0f; }
+                st.needExcite = true;   // la corde est pincee au premier sample (quand sa longueur est connue)
+            }
+            if (s.v[OscType] == Choices::OscMetal)
+            {
+                if (! wasOn) { st.mY1.fill (0.0f); st.mY2.fill (0.0f); }
+                st.excLen = juce::jmax (1, (int) (0.004 * sr));
+                st.excLeft = st.excLen;
+            }
+            if (! wasOn && s.v[FltModel] == Choices::ModelTVF && s.v[TvfType] == Choices::FComb)
+            {
+                std::fill (st.comb.begin(), st.comb.end(), 0.0f);
+                st.combLp = 0.0f;
+            }
+            if (! wasOn) for (auto& f : st.fmt) f.reset();
 
             st.pcmDone = false;
             st.pcmPos = 0.0;
@@ -428,6 +458,89 @@ namespace mcr7
 
             st.eq.set ((float) pv[EqLow], (float) pv[EqMid], (float) pv[EqHigh], fsr);
 
+            // ---- COMB / FORMANT (types de TVF ajoutes)
+            if (pv[FltModel] == Choices::ModelTVF && pv[TvfType] == Choices::FComb)
+            {
+                st.combD = juce::jlimit (2.0f, 4090.0f, fsr / juce::jmax (12.0f, fhz));
+                st.combFb = r * 0.97f;
+            }
+            else if (pv[FltModel] == Choices::ModelTVF && pv[TvfType] == Choices::FFormant)
+            {
+                // la coupure parcourt les voyelles A E I O U
+                static const float vf[5][3] = { { 730, 1090, 2440 }, { 530, 1840, 2480 }, { 270, 2290, 3010 },
+                                                { 570, 840, 2410 }, { 300, 870, 2240 } };
+                const float vp = juce::jlimit (0.0f, 3.999f, std::log2 (juce::jmax (100.0f, fhz) / 100.0f) / std::log2 (80.0f) * 4.0f);
+                const int v0 = (int) vp;
+                const float vfr = vp - (float) v0;
+                const float q = 4.0f + 22.0f * r;
+                for (int k = 0; k < 3; ++k)
+                    st.fmt[k].set (vf[v0][k] + vfr * (vf[v0 + 1][k] - vf[v0][k]), q, fsr);
+                st.fmtNorm = 2.2f / q;   // le passe-bande amplifie de q au centre : on compense
+            }
+
+            // ---- nouvelles sources
+            switch (pv[OscType])
+            {
+                case Choices::OscFM:
+                    st.fmRatio = (double) fmRatioValues[juce::jlimit (0, kNumFmRatios - 1, pv[FmRatio])] * std::pow (2.0, pv[FmFine] / 1200.0);
+                    st.fmIndex = (float) pv[FmIndex] / 127.0f * 8.0f;
+                    st.fmFb = (float) pv[FmFeedback] / 127.0f * 1.3f;
+                    st.fmEnvDepth = (float) pv[FmEnvDepth] / 127.0f * 10.0f;
+                    st.fmEnvCoef = std::exp (-1.0f / (juce::jmax (0.002f, tsec (pv[FmDecay])) * fsr));
+                    break;
+                case Choices::OscWT:
+                    st.wtPos = juce::jlimit (0.0f, 1.0f, (float) pv[WtPos] / 127.0f + (float) pv[WtLfo] / 63.0f * 0.5f * st.v1
+                                                         + (float) pv[WtEnv] / 63.0f * st.fenv.value);
+                    break;
+                case Choices::OscPluck:
+                {
+                    st.plkApC = -(float) pv[PlkStiff] / 127.0f * 0.75f;
+                    st.lineD = juce::jlimit (2.0f, 4090.0f, 1.0f / juce::jmax (1.0e-4f, st.inc) - 0.5f);
+                    st.plkB = 0.06f + 0.92f * (float) pv[PlkBright] / 127.0f;
+                    const float d = 1.0f - (float) pv[PlkDecay] / 127.0f;
+                    st.plkG = 0.9995f - 0.06f * d * d;
+                    break;
+                }
+                case Choices::OscMetal:
+                {
+                    static const float ratios[kNumMetalModels][8] = {
+                        { 1.00f, 2.00f, 2.40f, 3.00f, 4.50f, 5.33f, 6.75f, 8.10f },   // BELL
+                        { 1.00f, 1.52f, 2.00f, 2.61f, 3.15f, 3.97f, 4.70f, 5.88f },   // GONG
+                        { 1.00f, 1.59f, 2.14f, 2.30f, 2.65f, 2.92f, 3.50f, 4.15f },   // PLATE
+                        { 1.00f, 2.76f, 5.40f, 8.93f, 13.3f, 18.6f, 24.8f, 31.9f },   // PIPE
+                        { 1.00f, 3.99f, 9.85f, 18.3f, 29.2f, 42.5f, 58.3f, 76.5f },   // BAR
+                        { 1.00f, 1.13f, 1.97f, 2.31f, 3.07f, 3.71f, 4.43f, 5.79f },   // CRACKED
+                        { 1.00f, 1.41f, 1.73f, 2.23f, 2.65f, 3.16f, 3.60f, 4.12f },   // TIN
+                        { 1.00f, 2.83f, 3.71f, 5.17f, 6.62f, 7.95f, 9.12f, 11.4f },   // ANVIL
+                    };
+                    const int m = juce::jlimit (0, kNumMetalModels - 1, pv[MetModel]);
+                    const float inh = (float) pv[MetInharm] / 127.0f;
+                    const float bright = (float) pv[MetBright] / 127.0f;
+                    const float tBase = 0.05f * std::pow (160.0f, (float) pv[MetDecay] / 127.0f);
+                    const float f0 = st.inc * fsr;
+                    int n = 0;
+                    for (int k = 0; k < 8; ++k)
+                    {
+                        const float rk = std::pow (ratios[m][k], 1.0f + inh * 0.12f) * (1.0f + inh * 0.012f * (float) ((k % 3) - 1));
+                        const float f = f0 * rk;
+                        if (f > 0.45f * fsr) break;
+                        const float w = juce::MathConstants<float>::twoPi * f / fsr;
+                        const float tk = tBase / (1.0f + (float) k * (1.3f - bright));
+                        const float rr = std::exp (-6.9f / (juce::jmax (0.005f, tk) * fsr));
+                        st.mA1[(size_t) n] = 2.0f * rr * std::cos (w);
+                        st.mA2[(size_t) n] = -rr * rr;
+                        st.mG[(size_t) n] = std::pow (0.3f + 0.65f * bright, (float) k) * std::sin (w);
+                        ++n;
+                    }
+                    st.nModes = n;
+                    break;
+                }
+                default: break;
+            }
+
+            // ---- saturation (avant le filtre)
+            st.driveGain = 1.0f + (float) pv[Drive] / 127.0f * 24.0f;
+
             // ---- XMOD (profondeur de la paire)
             const bool second = (p & 1) == 1;
             const int pairStruct = common[p < 2 ? ToneP::Struct12 : ToneP::Struct34];
@@ -530,8 +643,134 @@ namespace mcr7
                             x = st.ssaw.process (inc, (float) s.v[SsawDetune] / 127.0f);
                             break;
                         case Choices::OscNoise:
-                            x = rng.nextFloat() * 2.0f - 1.0f;
+                        {
+                            const float w = rng.nextFloat() * 2.0f - 1.0f;
+                            switch (s.v[NoiseColor])
+                            {
+                                case Choices::NoisePink:
+                                    st.pk0 = 0.99765f * st.pk0 + w * 0.0990460f;
+                                    st.pk1 = 0.96300f * st.pk1 + w * 0.2965164f;
+                                    st.pk2 = 0.57000f * st.pk2 + w * 1.0526913f;
+                                    x = (st.pk0 + st.pk1 + st.pk2 + w * 0.1848f) * 0.3f;
+                                    break;
+                                case Choices::NoiseBrown:
+                                    st.brown = (st.brown + 0.02f * w) / 1.02f;
+                                    x = st.brown * 3.5f;
+                                    break;
+                                case Choices::NoiseCrackle:
+                                    if (rng.nextFloat() < 0.0015f + inc * 0.05f) st.crackle = rng.nextFloat() * 2.0f - 1.0f;
+                                    st.crackle *= 0.93f;
+                                    x = st.crackle * 1.5f;
+                                    break;
+                                case Choices::NoiseMetal:
+                                {
+                                    // 6 carres inharmoniques (facon cymbale 808), qui suivent la hauteur
+                                    static const double mr[6] = { 1.0, 1.4471, 1.6170, 1.9265, 2.5028, 2.6637 };
+                                    float sum = 0.0f;
+                                    for (int k = 0; k < 6; ++k)
+                                    {
+                                        st.metPh[(size_t) k] += (double) inc * mr[k];
+                                        st.metPh[(size_t) k] -= std::floor (st.metPh[(size_t) k]);
+                                        sum += st.metPh[(size_t) k] < 0.5 ? 1.0f : -1.0f;
+                                    }
+                                    x = sum / 6.0f;
+                                    break;
+                                }
+                                default: x = w; break;
+                            }
                             break;
+                        }
+                        case Choices::OscFM:
+                        {
+                            const float m = dsp::fastSin (st.fmM + (double) (st.fmFb * st.fmLast * 0.159f));
+                            st.fmLast = m;
+                            const float idx = st.fmIndex + st.fmEnvDepth * st.fmEnv;
+                            st.fmEnv *= st.fmEnvCoef;
+                            x = dsp::fastSin (st.fmC + (double) (idx * m * 0.159f));
+                            const double before = st.fmC;
+                            st.fmC += inc;
+                            st.fmM += (double) inc * st.fmRatio;
+                            st.fmC -= std::floor (st.fmC);
+                            st.fmM -= std::floor (st.fmM);
+                            wrapped[p] = st.fmC < before;
+                            break;
+                        }
+                        case Choices::OscWT:
+                        {
+                            x = dsp::WavetableBank::get().read (s.v[WtTable], st.wtPos, st.wtPhase, inc);
+                            const double before = st.wtPhase;
+                            st.wtPhase += inc;
+                            st.wtPhase -= std::floor (st.wtPhase);
+                            wrapped[p] = st.wtPhase < before;
+                            break;
+                        }
+                        case Choices::OscPluck:
+                        {
+                            auto& ln = st.line;
+                            const int mask = 4095;
+                            if (st.needExcite)
+                            {
+                                // pince la corde : remplit une periode avec l'excitation choisie
+                                st.needExcite = false;
+                                const int L = juce::jlimit (2, 4090, (int) st.lineD);
+                                float soft = 0.0f, mean = 0.0f;
+                                for (int k = 0; k < L; ++k)
+                                {
+                                    const float nz = rng.nextFloat() * 2.0f - 1.0f;
+                                    float e;
+                                    switch (s.v[PlkExcite])
+                                    {
+                                        case 1:  e = nz * std::exp (-(float) k * 12.0f / (float) L); break;     // CLICK
+                                        case 2:  soft += 0.2f * (nz - soft); e = soft * 2.5f; break;          // SOFT
+                                        case 3:  e = nz * 0.6f; break;                                         // SCRAPE
+                                        default: e = nz; break;                                                // NOISE
+                                    }
+                                    ln[(size_t) ((st.lineW - L + k) & mask)] += e * 0.9f;
+                                    mean += e;
+                                }
+                                mean /= (float) L;
+                                for (int k = 0; k < L; ++k) ln[(size_t) ((st.lineW - L + k) & mask)] -= mean * 0.9f;
+                            }
+                            const float rp = (float) st.lineW - st.lineD;
+                            const float fl = std::floor (rp);
+                            const int i0 = ((int) fl) & mask;
+                            const float fr = rp - fl;
+                            float y = ln[(size_t) i0] + fr * (ln[(size_t) ((i0 + 1) & mask)] - ln[(size_t) i0]);
+                            if (st.plkApC != 0.0f)
+                            {
+                                // raideur : passe-tout dans la boucle (harmoniques legerement faussees)
+                                const float ap = st.plkApC * y + st.plkApX - st.plkApC * st.plkApY;
+                                st.plkApX = y; st.plkApY = ap; y = ap;
+                            }
+                            st.plkLp += st.plkB * (y - st.plkLp);
+                            float fb = st.plkLp * st.plkG;
+                            if (s.v[PlkExcite] == 3) fb += (rng.nextFloat() * 2.0f - 1.0f) * 0.012f;   // SCRAPE : frottement continu
+                            ln[(size_t) st.lineW] = fb;
+                            st.lineW = (st.lineW + 1) & mask;
+                            x = y * 5.0f;
+                            break;
+                        }
+                        case Choices::OscMetal:
+                        {
+                            float exc = 0.0f;
+                            if (st.excLeft > 0)
+                            {
+                                exc = (st.excLeft == st.excLen ? 1.0f : 0.0f)
+                                    + (rng.nextFloat() * 2.0f - 1.0f) * 0.2f * (float) st.excLeft / (float) st.excLen;
+                                --st.excLeft;
+                            }
+                            float sum = 0.0f;
+                            for (int k = 0; k < st.nModes; ++k)
+                            {
+                                const float y = st.mA1[(size_t) k] * st.mY1[(size_t) k] + st.mA2[(size_t) k] * st.mY2[(size_t) k]
+                                              + exc * st.mG[(size_t) k];
+                                st.mY2[(size_t) k] = st.mY1[(size_t) k];
+                                st.mY1[(size_t) k] = y;
+                                sum += y;
+                            }
+                            x = sum * 1.2f;
+                            break;
+                        }
                         case Choices::OscPCM:
                         {
                             if (s.pcm == nullptr || st.pcmDone) { x = 0.0f; break; }
@@ -584,6 +823,21 @@ namespace mcr7
                         x = first.raw * x * ring + x * (1.0f - ring);
                     }
 
+                    // saturation avant le filtre
+                    switch (s.v[DriveType])
+                    {
+                        case Choices::DriveSoft: x = std::tanh (x * st.driveGain) * 0.8f; break;
+                        case Choices::DriveHard: x = juce::jlimit (-1.0f, 1.0f, x * st.driveGain) * 0.75f; break;
+                        case Choices::DriveFold: x = std::sin (x * st.driveGain * juce::MathConstants<float>::halfPi) * 0.8f; break;
+                        case Choices::DriveBit:
+                        {
+                            const float levels = std::pow (2.0f, 12.0f - (float) s.v[Drive] / 127.0f * 10.5f);
+                            x = std::round (juce::jlimit (-1.0f, 1.0f, x * (1.0f + st.driveGain * 0.1f)) * levels) / levels;
+                            break;
+                        }
+                        default: break;
+                    }
+
                     if (st.hpfOn)
                     {
                         float lp, bp, hp;
@@ -593,6 +847,34 @@ namespace mcr7
 
                     if (s.v[FltModel] == Choices::ModelVCF)
                         x = st.ladder.process (x, s.v[FltSlope]);
+                    else if (s.v[TvfType] == Choices::FComb)
+                    {
+                        // COMB : retard accorde sur la coupure, la resonance regle le retour
+                        auto& cb = st.comb;
+                        const float rp = (float) st.combW - st.combD;
+                        const float fl = std::floor (rp);
+                        const int i0 = ((int) fl) & 4095;
+                        const float fr = rp - fl;
+                        const float y = cb[(size_t) i0] + fr * (cb[(size_t) ((i0 + 1) & 4095)] - cb[(size_t) i0]);
+                        st.combLp += 0.6f * (y - st.combLp);
+                        const float w = x + st.combFb * st.combLp;
+                        cb[(size_t) st.combW] = w;
+                        st.combW = (st.combW + 1) & 4095;
+                        x = w * (1.0f - 0.55f * st.combFb);
+                    }
+                    else if (s.v[TvfType] == Choices::FFormant)
+                    {
+                        // FORMANT : 3 passe-bandes aux formants d'une voyelle
+                        static const float fg[3] = { 1.0f, 0.7f, 0.4f };
+                        float sum = 0.0f;
+                        for (int k = 0; k < 3; ++k)
+                        {
+                            float lp, bp, hp;
+                            st.fmt[k].process (x, lp, bp, hp);
+                            sum += bp * fg[k];
+                        }
+                        x = sum * st.fmtNorm;
+                    }
                     else
                         x = st.tvf.process (s.v[TvfType], s.v[FltSlope] > 0, x);
 

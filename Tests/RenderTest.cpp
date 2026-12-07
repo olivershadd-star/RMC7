@@ -611,6 +611,40 @@ int main (int argc, char** argv)
         if (! (mc < dry * 0.6 && tc < dry * 0.6)) ++presetFail;
     }
 
+    // ---------------------------------------------------------- sons de batterie du generateur
+    for (int d = 0; d < kNumSynthDrums; ++d)
+    {
+        auto smp = makeSynthDrum (d, sr);
+        float pk = smp->buffer.getMagnitude (0, smp->buffer.getNumSamples());
+        bool fin = true;
+        for (int i = 0; i < smp->buffer.getNumSamples(); ++i) if (! std::isfinite (smp->buffer.getSample (0, i))) fin = false;
+        const bool okd = fin && pk > 0.05f && pk <= 1.0f;
+        if (! okd) ++presetFail;
+        if (d >= 16 || ! okd) std::printf ("  DRUM %-12s peak=%.3f %s\n", synthDrumName (d), pk, okd ? "" : "<-- A VERIFIER");
+    }
+
+    // ---------------------------------------------------------- charge processeur : 4 pistes, 8 notes tenues chacune
+    {
+        Project pr;
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        const char* heavy[] = { "BLACK HOLE", "GONG", "DRONE STRING", "FM DRONE" };
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            pr.tracks[(size_t) t].type.store (Choices::TrackTone);
+            pr.tracks[(size_t) t].running.store (false);
+            applyTonePreset (pr.tracks[(size_t) t].tone, findTonePreset (heavy[t]));
+            for (int k = 0; k < 8; ++k) { UiEvent e; e.kind = UiEvent::NoteOn; e.track = (int8_t) t; e.a = (int16_t) (48 + k * 3); e.b = 100; en.push (e); }
+        }
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        const int blocks = (int) (10.0 * sr / block);
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        for (int k = 0; k < blocks; ++k) { b.clear(); en.process (b, m, host); }
+        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+        std::printf ("charge processeur : 10 s d'audio (4 pistes x 8 notes, sons lourds) calculees en %.0f ms (%.0f %% du temps reel)\n",
+                     ms, ms / 100.0);
+    }
+
     std::printf ("sons a verifier : %d\n", presetFail);
 
     const bool pass = presetFail == 0 && bad == 0 && peak > 0.05 && peak <= 1.0 && rms > 0.01 && ok

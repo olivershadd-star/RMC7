@@ -96,6 +96,8 @@ int main()
     snap (*ed, "4_tone_edit");
     findDisplay (*ed)->onTabClicked (18);
     snap (*ed, "4b_library");
+    findDisplay (*ed)->onTabClicked (4);
+    snap (*ed, "4c_fm");
     click (*ed, "EXIT");
 
     // NOTE mode sur la piste 2

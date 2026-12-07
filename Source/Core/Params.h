@@ -88,6 +88,13 @@ namespace mcr7
             S2V0, S2V15 = S2V0 + 15,
             // EQ
             EqLow, EqMid, EqHigh,
+            // sources ajoutees (v0.9) : bruit colore, FM, WAVETABLE, corde, metal, saturation
+            NoiseColor,
+            FmRatio, FmFine, FmIndex, FmFeedback, FmEnvDepth, FmDecay,
+            WtTable, WtPos, WtLfo, WtEnv,
+            PlkExcite, PlkBright, PlkDecay, PlkStiff,
+            MetModel, MetDecay, MetBright, MetInharm,
+            DriveType, Drive,
             Count
         };
 
@@ -99,10 +106,12 @@ namespace mcr7
     // Choix
     namespace Choices
     {
-        enum OscTypes { OscVA, OscPCM, OscSuperSaw, OscNoise };
+        enum OscTypes { OscVA, OscPCM, OscSuperSaw, OscNoise, OscFM, OscWT, OscPluck, OscMetal };
+        enum NoiseColors { NoiseWhite, NoisePink, NoiseBrown, NoiseCrackle, NoiseMetal };
+        enum DriveTypes { DriveOff, DriveSoft, DriveHard, DriveFold, DriveBit };
         enum VaWaves  { WSaw, WSqr, WTri, WSin, WRamp, WJuno, WTri2, WTri3, WSin2 };
         enum FltModels { ModelTVF, ModelVCF };
-        enum TvfTypes { FOff, FLpf, FBpf, FHpf, FPkg };
+        enum TvfTypes { FOff, FLpf, FBpf, FHpf, FPkg, FComb, FFormant };
         enum VcfTypes { VcfJP, VcfM, VcfP };
         enum Slopes   { Slope12, Slope18, Slope24 };
         enum LfoWaves { LSin, LTri, LSawUp, LSawDw, LSqr, LRnd, LSnH };
@@ -203,6 +212,11 @@ namespace mcr7
     int chordIntervals (int type, int* out);   // renvoie le nombre de notes (max 4)
     constexpr int kNumScatterTypes = 10;
     constexpr int kNumScenes = 16;
+    constexpr int kNumFmRatios = 24;
+    extern const float fmRatioValues[];
+    constexpr int kNumWavetables = 12;
+    extern const char* const wavetableNames[];
+    constexpr int kNumMetalModels = 8;
     extern const char* const compRatioNames[];
     extern const float compRatioValues[];
     extern const char* const scatterTypeNames[];
