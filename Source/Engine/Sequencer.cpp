@@ -24,6 +24,7 @@ namespace mcr7
         {
             tones[(size_t) t].prepare (sr);
             drums[(size_t) t].prepare (sr);
+            samplers[(size_t) t].prepare (sr);
             busL[(size_t) t].assign ((size_t) maxBlockSize, 0.0f);
             busR[(size_t) t].assign ((size_t) maxBlockSize, 0.0f);
         }
@@ -277,6 +278,7 @@ namespace mcr7
         for (int t = 0; t < kNumTracks; ++t) arpRelease (t, 0.0, 0);
         running = false;
         for (auto& tn : tones) tn.allNotesOff();
+        for (auto& sp : samplers) sp.allNotesOff();
         for (auto& pe : pending) pe.used = false;
         for (auto& r : recNotes) r.used = false;
         for (auto& ps : playStep) ps.store (-1);
@@ -297,6 +299,7 @@ namespace mcr7
             {
                 tr.running.store (false);
                 tones[(size_t) t].allNotesOff();
+                samplers[(size_t) t].allNotesOff();
             }
         }
     }
@@ -340,6 +343,7 @@ namespace mcr7
                         // deuxieme STOP a l'arret : coupe tout le son
                         for (auto& tn : tones) tn.kill();
                         for (auto& d : drums) d.kill();
+                        for (auto& sp : samplers) sp.kill();
                     }
                     break;
 
@@ -388,6 +392,7 @@ namespace mcr7
                 default:
                     for (auto& tn : tones) tn.kill();
                     for (auto& d : drums) d.kill();
+                    for (auto& sp : samplers) sp.kill();
                     for (auto& pe : pending) pe.used = false;
                     break;
             }
@@ -862,10 +867,13 @@ namespace mcr7
         if (e.order == 1)
         {
             if (e.isDrum) drums[t].trigger (e.a, e.b);
+            else if (project.tracks[t].type.load() == Choices::TrackSampler) samplers[t].noteOn (e.a, e.b);
             else          tones[t].noteOn (e.a, e.b);
         }
         else if (e.isDrum)
             drums[t].release (e.a);
+        else if (project.tracks[t].type.load() == Choices::TrackSampler)
+            samplers[t].noteOff (e.a);
         else
             tones[t].noteOff (e.a);
     }
@@ -909,6 +917,7 @@ namespace mcr7
         {
             tones[(size_t) t].update (project.tracks[(size_t) t], bpm);
             drums[(size_t) t].update (project.tracks[(size_t) t]);
+            samplers[(size_t) t].update (project.tracks[(size_t) t]);
         }
         fx.update (project, bpm);
 
@@ -943,7 +952,10 @@ namespace mcr7
             else if (m.isAftertouch())
                 tones[(size_t) sel].aftertouch ((float) m.getAfterTouchValue() / 127.0f);
             else if (m.isAllNotesOff() || m.isAllSoundOff())
+            {
                 for (auto& tn : tones) tn.allNotesOff();
+                for (auto& sp : samplers) sp.allNotesOff();
+            }
         }
 
         // ---- SCENE CHAIN : a chaque mesure, passe a la scene suivante quand la duree est ecoulee
@@ -1035,6 +1047,7 @@ namespace mcr7
             {
                 tones[(size_t) t].render (busL[(size_t) t].data(), busR[(size_t) t].data(), start, len);
                 drums[(size_t) t].render (busL[(size_t) t].data(), busR[(size_t) t].data(), start, len);
+                samplers[(size_t) t].render (busL[(size_t) t].data(), busR[(size_t) t].data(), start, len);
             }
         };
 

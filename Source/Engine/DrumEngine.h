@@ -9,6 +9,13 @@
 
 namespace mcr7
 {
+    // filtre a un pole pour le reglage TONE (separe graves / aigus vers 900 Hz)
+    struct OnePoleTilt
+    {
+        float z = 0.0f;
+        inline float lp (float x, float a) { z += a * (x - z); return z; }
+    };
+
     class DrumEngine
     {
     public:
@@ -48,11 +55,16 @@ namespace mcr7
             bool choking = false;
             float pitchMul = 1.0f;
             int ctrl = 0;
+            uint32_t holdSamples = 0;          // NO-SUS : duree attaque + decay avant le release automatique
+            float drive = 0.0f, driveNorm = 1.0f;
+            float toneLo = 1.0f, toneHi = 1.0f;
+            OnePoleTilt tiltL, tiltR;
         };
 
         void controlUpdate (Voice& v);
 
         std::array<Voice, kDrumVoices> voices;
+        juce::Random rng;
         const Track* track = nullptr;
         double sr = 48000.0;
         uint32_t ageCounter = 0;

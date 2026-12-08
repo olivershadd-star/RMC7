@@ -47,18 +47,31 @@ La façade reprend l'agencement du MC-101, au format rectangle, mais elle est pe
 | Jouer des notes | **NOTE** → clavier imprimé sur les pads (rangée du bas C D E F G A B C, dièses au-dessus, **OCT-** / **OCT+**). |
 | Enregistrer pas à pas | **●** à l'arrêt, mode **NOTE** : chaque pad écrit une note et avance ; **REST/TIE** avance (clic droit = lier). |
 | Changer de clip | **CLIP** → clic sur un pad. Le changement se fait à la mesure suivante. |
-| Régler le son | **SOUND / FILTER / MOD / FX** choisissent ce que font les boutons **C1-C4**. |
+| Régler le son | **SOUND / ENV / FILTER / MOD / FX** choisissent ce que font les boutons **C1-C4** (voir plus bas). |
+| Changer le type d'une piste | **Clic droit sur la piste** dans l'écran : TONE, DRUM, LOOPER ou SAMPLER. |
 | Éditer en profondeur | Onglet **EDIT SON** (ou le petit bouton **EDIT** sous SOUND). |
 | Scènes | **CLIP** deux fois → pads = scènes. Clic = rappeler, clic droit = mémoriser. Onglet **SCENES** pour l'enchaînement. |
 | SCATTER | **SCATTER** → pads 1-10 = type, **+ / -** = profondeur, pad 16 = OFF. |
 | Enregistrer une boucle | Piste LOOPER, **+ / -** = longueur, **REC** puis **▶**. Les WAV vont dans Documents/MCR7/Loops. |
 | Effet global | **MULTI FX** l'allume, **FX PRM** / **FX DEPTH** le pilotent, onglet **EFFETS** pour le choisir. |
-| Charger un sample | Glisse un WAV sur un pad (batterie) ou sur la machine (synthé : oscillateur PCM ; LOOPER : la boucle). |
+| Charger un sample | Glisse un WAV sur un pad (batterie) ou sur la machine (synthé : oscillateur PCM ; LOOPER : la boucle ; SAMPLER : le sample). |
 | Enregistrer le projet | Petit bouton **WRITE** sous TEMPO. Le projet est aussi sauvé avec ton set Ableton. |
 
 ---
 
-## Ce que contient la machine (v0.9)
+## Ce que contient la machine (v0.11)
+
+**Les 5 rangées de C1-C4** (même logique pour toutes les pistes)
+| Rangée | C1 | C2 | C3 | C4 |
+| --- | --- | --- | --- | --- |
+| SOUND | PITCH | GAIN | DRIVE | TONE (sombre ↔ brillant) |
+| ENV | ATTACK | DECAY | SUSTAIN | RELEASE |
+| FILTER | TYPE | CUTOFF | RESO | ENV AMOUNT |
+| MOD | PITCH DROP | DROP TIME | PAN | VARIATION |
+| FX | EFFET | son réglage | REVERB | DELAY |
+
+Sur une piste TONE, FILTER et MOD pilotent le filtre et les LFO de tout le son ; sur une piste SAMPLER, MOD règle START, END, MODE et ROOT.
+Batterie : en Env Mode NO-SUS, le son monte (ATTACK), descend vers SUSTAIN pendant DECAY, puis s'éteint (RELEASE) ; DECAY au maximum = tout le sample.
 
 **Piste TONE : le synthé, organisé comme ZEN-Core**
 - Jusqu'à **4 partials** par son. Chacun a sa source, son pitch, son filtre, son ampli, 2 LFO, 2 Step LFO et un EQ.
@@ -75,8 +88,21 @@ La façade reprend l'agencement du MC-101, au format rectangle, mais elle est pe
 
 **Piste DRUM : les instruments**
 - 16 instruments, chacun avec **3 couches** de samples (WAVE 1-3) : fondu selon la vélocité, accord, niveau, pan, début/fin, reverse, gain.
-- Enveloppes de pitch, de filtre et d'ampli, filtre multimode, Voice MULTI/SINGLE, Env Mode NO-SUS/SUSTAIN, mute groups.
-- **13 kits ANKS** fabriqués par synthèse (ANKS, 808 STYLE, 909 STYLE, ELECTRO, INDUS, LO-FI, PERCUSSION, GLITCH, INDUS METAL, DARK TECHNO, RUST, NOISE, MINIMAL) + sauvegarde de tes kits (`.mcr7kit`).
+- Pitch drop, vraie ADSR, filtre multimode avec enveloppe, DRIVE, TONE, VARIATION, Voice MULTI/SINGLE, Env Mode NO-SUS/SUSTAIN, choke groups.
+- **20 kits ANKS** fabriqués par synthèse (808, 909, 606, CR-78, TECHNO, BERLIN, DUB TECHNO, MINIMAL, EBM, INDUS, INDUS METAL, RUST, NOISE, ACID, ELECTRO, AMBIENT, LO-FI, GLITCH, DARK TECHNO, HARD TECHNO) + sauvegarde de tes kits (`.mcr7kit`).
+- **Même plan de pads dans tous les kits** (comme les kits Roland) :
+
+| 1 BASSE | 2 CLAP | 3 HAT FERMÉ | 4 HAT OUVERT | 5 CYMBALE | 6 RIDE / CLAVES | 7 SHAKER | 8 COWBELL |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **9 KICK** | **10 SNARE** | **11 TOM GRAVE** | **12 TOM MÉDIUM** | **13 TOM AIGU** | **14 CONGA AIGUË** | **15 CONGA MÉD.** | **16 CONGA GRAVE** |
+
+Le hat fermé coupe le hat ouvert.
+
+**Piste SAMPLER** (clic droit sur la piste → SAMPLER)
+- Un sample par piste, pris dans `Documents/MCR7/Samples` (ou tes boucles de `Documents/MCR7/Loops`) depuis l'onglet SONS, ou glissé sur la machine.
+- **KEY** : le sample se joue au clavier des pads, **ROOT** = la note où il sonne à sa hauteur d'origine. LOOP, REVERSE, START / END.
+- **SLICE** : le sample est coupé en 4, 8 ou 16 tranches, une par pad ; le séquenceur rejoue les tranches.
+- ADSR, filtre avec enveloppe, DRIVE, TONE, effet, reverb et delay comme les autres pistes. Réglages complets : onglet **EDIT SON**.
 
 **Effets (MULTI FX)** : 30 effets qui sculptent le son
 - Filtres : SUPER FILTER, MULTI MODE FILTER, STEP FILTER, ISOLATOR

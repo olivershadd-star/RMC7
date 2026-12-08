@@ -832,10 +832,13 @@ namespace mcr7
     }
 
     // ================================================================== KITS
+    // Tous les kits suivent le plan de pads des kits Roland (MC-101) :
+    //   haut : 1 BASSE  2 CLAP  3 HAT FERME  4 HAT OUVERT  5 CYMBALE  6 RIDE/CLAVES  7 SHAKER  8 COWBELL/CLOCHE
+    //   bas  : 9 KICK  10 SNARE  11 TOM GRAVE  12 TOM MEDIUM  13 TOM AIGU  14-16 CONGAS / PERCUSSIONS
+    // Changer de kit garde donc chaque role a sa place.
     namespace
     {
-        // un pad : son du generateur + quelques reglages
-        struct Pad { int synth; int coarse = 0; int decay = 1023; int cutoff = 1023; int reso = 0; int level = 100; int pan = 0; int grp = 0; bool reverse = false; };
+        struct Pad { const char* sound; int coarse = 0; int decay = 1023; int level = -1; };
 
         struct Kit
         {
@@ -845,56 +848,73 @@ namespace mcr7
             std::vector<std::pair<int, int>> mfxParams;
         };
 
-        // 0 KICK 1 SNARE 2 CLAP 3 CL HAT 4 OP HAT 5 LO TOM 6 HI TOM 7 RIM 8 COWBELL 9 ZAP 10 NOISE 11 BLIP
-        // 12 CRASH 13 SHAKER 14 CONGA 15 SUB 808
+        // niveau de depart de chaque role (pads 1 a 16)
+        const int roleLevel[16] = { 104, 100, 82, 80, 74, 74, 76, 80, 118, 106, 96, 96, 96, 88, 88, 88 };
+
         const std::vector<Kit>& kits()
         {
             static const std::vector<Kit> k = {
-                { "ANKS KIT", {{ {0}, {1}, {2}, {3, 0, 1023, 1023, 0, 100, 12, 1}, {4, 0, 1023, 1023, 0, 100, 12, 1}, {5}, {6}, {7},
-                                 {8}, {9}, {10}, {11}, {12, 0, 1023, 1023, 0, 100, -14}, {13, 0, 1023, 1023, 0, 100, 20}, {14}, {15} }} },
-                { "808 STYLE", {{ {15, 0, 1023}, {1, 2, 700}, {2, 0, 1023, 900}, {3, -2, 1023, 1023, 0, 90, 10, 1}, {4, -2, 1023, 1023, 0, 90, 10, 1},
-                                  {5, -5}, {6, -3}, {7, 0}, {8, 0}, {15, 5, 600}, {14, -3}, {13}, {12, -2, 900}, {0, -4, 500}, {11, -12}, {9, -5} }} },
-                { "909 STYLE", {{ {0, 3, 620}, {1, 3, 1023, 1023, 0, 110}, {2, 1}, {3, 1, 1023, 1023, 0, 95, 14, 1}, {4, 1, 1023, 1023, 0, 95, 14, 1},
-                                  {5, -2}, {6, 0}, {7, 2}, {12, 0}, {12, 4, 700, 800}, {10, 0, 600}, {8, 2}, {13, 3}, {14, 0}, {0, 0, 1023, 700}, {2, -3, 800} }},
+                { "808", {{ {"808 BASS"}, {"808 CLAP"}, {"808 CL HAT"}, {"808 OP HAT"}, {"808 CYMBAL"}, {"CLAVES"}, {"MARACAS"}, {"808 COWBELL"},
+                            {"808 KICK"}, {"808 SNARE"}, {"808 TOM", -5}, {"808 TOM", 0}, {"808 TOM", 5}, {"808 CONGA", 4}, {"808 CONGA", 0}, {"808 CONGA", -5} }} },
+                { "909", {{ {"SUB BASS"}, {"909 CLAP"}, {"909 CL HAT"}, {"909 OP HAT"}, {"909 CRASH"}, {"909 RIDE"}, {"TAMBOURINE"}, {"909 RIM"},
+                            {"909 KICK"}, {"909 SNARE"}, {"909 TOM", -5}, {"909 TOM", 0}, {"909 TOM", 5}, {"808 CONGA", 4}, {"808 CONGA", 0}, {"808 CONGA", -5} }},
+                  Mfx::Saturator, { { 0, 20 } } },
+                { "606", {{ {"SUB BASS", 2}, {"808 CLAP"}, {"606 CL HAT"}, {"606 OP HAT"}, {"808 CYMBAL", 2}, {"CLAVES"}, {"MARACAS"}, {"808 COWBELL"},
+                            {"606 KICK"}, {"606 SNARE"}, {"808 TOM", -3}, {"808 TOM", 2}, {"808 TOM", 7}, {"808 CONGA", 4}, {"808 CONGA", 0}, {"808 CONGA", -5} }} },
+                { "CR-78", {{ {"SUB BASS"}, {"808 CLAP", -2}, {"606 CL HAT", -2}, {"606 OP HAT", -2}, {"808 CYMBAL", -3}, {"CLAVES"}, {"MARACAS"}, {"METAL BELL", 3},
+                              {"CR78 KICK"}, {"CR78 SNARE"}, {"BONGO", -7}, {"BONGO", -2}, {"BONGO", 3}, {"808 CONGA", 4}, {"808 CONGA", 0}, {"808 CONGA", -5} }} },
+                { "TECHNO", {{ {"808 BASS"}, {"TECHNO CLAP"}, {"909 CL HAT"}, {"909 OP HAT"}, {"909 CRASH"}, {"909 RIDE"}, {"SHAKER"}, {"909 RIM"},
+                               {"TECHNO KICK"}, {"TECHNO SNARE"}, {"909 TOM", -5}, {"909 TOM", 0}, {"909 TOM", 5}, {"808 CONGA", 4}, {"808 CONGA", 0}, {"808 CONGA", -5} }},
+                  Mfx::Saturator, { { 0, 25 } } },
+                { "BERLIN", {{ {"SUB BASS", -2}, {"909 CLAP", -2}, {"808 CL HAT"}, {"808 OP HAT"}, {"DARK RIDE"}, {"909 RIDE", -3}, {"SHAKER"}, {"METAL PERC"},
+                               {"BERLIN KICK"}, {"TECHNO SNARE", -2}, {"808 TOM", -9}, {"808 TOM", -5}, {"808 TOM", -1}, {"METAL PERC", 5}, {"PIPE"}, {"PIPE", -5} }} },
+                { "DUB TECHNO", {{ {"SUB BASS"}, {"808 CLAP"}, {"808 CL HAT"}, {"808 OP HAT"}, {"DARK RIDE"}, {"808 RIM"}, {"SHAKER"}, {"CLAVES", -5},
+                                   {"DUB KICK"}, {"808 SNARE", -3}, {"808 TOM", -7}, {"808 TOM", -3}, {"808 TOM", 1}, {"808 CONGA", 2}, {"808 CONGA", -2}, {"808 CONGA", -7} }},
+                  Mfx::TapeEcho, { { 5, 25 } } },
+                { "MINIMAL", {{ {"FM BASS"}, {"TECHNO CLAP", 2}, {"606 CL HAT"}, {"606 OP HAT"}, {"808 CYMBAL"}, {"909 RIM"}, {"MARACAS"}, {"CLAVES"},
+                                {"MINIMAL KICK"}, {"606 SNARE", 2}, {"SYNTH TOM", -5}, {"SYNTH TOM", 0}, {"SYNTH TOM", 5}, {"METAL PERC"}, {"BONGO"}, {"808 CONGA"} }} },
+                { "EBM", {{ {"DIST BASS"}, {"909 CLAP"}, {"909 CL HAT"}, {"909 OP HAT"}, {"909 CRASH"}, {"909 RIDE"}, {"TAMBOURINE"}, {"808 COWBELL"},
+                            {"EBM KICK"}, {"EBM SNARE"}, {"SYNTH TOM", -5}, {"SYNTH TOM", 0}, {"SYNTH TOM", 5}, {"METAL PERC", -3}, {"METAL PERC"}, {"METAL PERC", 4} }},
                   Mfx::Saturator, { { 0, 30 } } },
-                { "ELECTRO", {{ {0, -2, 700}, {9, 0, 500}, {2, 3}, {3, 4, 1023, 1023, 0, 90, 0, 1}, {4, 4, 1023, 1023, 0, 90, 0, 1}, {9, -7},
-                                {9, 5}, {11, 0}, {11, 7}, {11, 12}, {10, 5, 500}, {8, 5}, {15, 7, 700}, {13, 5}, {7, 7}, {12, 7, 500} }},
-                  Mfx::Delay, { { 3, 25 }, { 5, 25 } } },
-                { "INDUS", {{ {0, -6, 800, 900, 300}, {1, -4, 1023, 800}, {10, -5, 700}, {3, -6, 1023, 1023, 0, 100, 0, 1}, {4, -6, 1023, 1023, 0, 100, 0, 1},
-                              {5, -9}, {6, -7}, {7, -5}, {12, -8}, {9, -12}, {10, -10}, {8, -7}, {15, -3}, {13, -8}, {14, -9}, {2, -6} }},
-                  Mfx::HmsDistortion, { { 0, 70 }, { 3, 120 } } },
-                { "LO-FI", {{ {0, -1, 1023, 700}, {1, -1, 1023, 650}, {2, 0, 1023, 650}, {3, -3, 1023, 600, 0, 100, 0, 1}, {4, -3, 1023, 600, 0, 100, 0, 1},
-                              {5, 0, 1023, 650}, {6, 0, 1023, 650}, {7, 0, 1023, 650}, {8, -2, 1023, 600}, {14, 0, 1023, 650}, {13, 0, 1023, 600},
-                              {12, -4, 800, 600}, {15, 0, 1023, 650}, {11, -5}, {10, -3, 700, 600}, {9, -9} }},
-                  Mfx::BitCrusher, { { 0, 45 }, { 1, 10 } } },
-                { "PERCUSSION", {{ {14, -5}, {14, 0}, {14, 5}, {14, 7}, {5, 0}, {6, 0}, {6, 5}, {7, 0}, {8, 0}, {8, 7}, {13, 0}, {13, 5},
-                                   {2, 0}, {11, -7}, {0, 2, 500}, {12, 5, 500} }} },
-                { "GLITCH", {{ {11, -12}, {11, 0}, {11, 12}, {9, 0}, {9, 12}, {9, -12, 1023, 1023, 0, 100, 0, 0, true}, {10, 0, 300},
-                               {10, 12, 200, 1023, 0, 100, 0, 0, true}, {3, 12, 1023, 1023, 0, 100, -30}, {3, 12, 1023, 1023, 0, 100, 30},
-                               {7, 12}, {8, 12}, {2, 7, 1023, 1023, 0, 100, 0, 0, true}, {0, 12, 300}, {1, 12, 400}, {4, 7, 1023, 1023, 0, 100, 0, 0, true} }},
-                  Mfx::RingMod, { { 0, 80 }, { 1, 40 } } },
-                // ---- kits sombres (v0.9)
-                // 16 DIST KICK 17 LONG KICK 18 METAL HIT 19 SHEET 20 PIPE 21 ANVIL 22 RUST SNARE 23 CRUSH SNARE
-                // 24 IRON HAT 25 RUST HAT 26 IMPACT 27 SCRAPE 28 GLITCH 29 FM PERC 30 CLANG 31 STATIC
-                { "INDUS METAL", {{ {16, -2}, {22}, {18}, {24, 0, 1023, 1023, 0, 100, 10, 1}, {25, 0, 1023, 1023, 0, 95, 10, 1},
-                                    {20, -5}, {20, 2}, {21}, {19}, {30, -3}, {26, 0}, {27}, {18, 7, 600}, {21, -7}, {31}, {17, -2} }},
-                  Mfx::HmsDistortion, { { 0, 50 }, { 3, 110 } } },
-                { "DARK TECHNO", {{ {17}, {23, -2}, {2, -4, 800}, {24, -2, 1023, 1023, 0, 95, 8, 1}, {25, -3, 1023, 1023, 0, 90, 8, 1},
-                                    {16, 2, 600}, {29, -5}, {7, -6}, {20, 5, 600}, {26, 0}, {10, -8, 700}, {18, -5, 500},
-                                    {15, -2}, {13, -3}, {29, 3}, {31, 0, 600} }},
-                  Mfx::Saturator, { { 0, 40 } } },
-                { "RUST", {{ {16, -5, 800, 800}, {22, -3}, {27, -2}, {25, -2, 300, 1023, 0, 100, 6, 1}, {25, -4, 1023, 1023, 0, 100, 6, 1},
-                             {21, -9}, {21, -4}, {30, 3, 500}, {19, -5}, {20, -9}, {28, -5}, {31, -3}, {26, -5}, {18, -12}, {27, 5}, {30, -7} }},
-                  Mfx::LofiCompress, { { 4, 65 } } },
-                { "NOISE", {{ {16, 0, 500}, {23}, {31}, {28, 0, 300, 1023, 0, 100, 0, 1}, {31, 5, 1023, 1023, 0, 100, 0, 1},
-                              {28, -7}, {28, 7}, {29, 12}, {27, 7}, {10, 7, 400}, {31, -7}, {23, 7}, {26, -3}, {28, 12, 200}, {9, -12}, {12, 5, 600} }},
-                  Mfx::BitCrusher, { { 0, 55 }, { 1, 8 } } },
-                { "MINIMAL", {{ {0, 0, 450}, {7, 0}, {11, -5, 300}, {3, 2, 200, 1023, 0, 90, 0, 1}, {4, 2, 500, 1023, 0, 90, 0, 1}, {7, -5},
-                                {7, 5}, {8, -5, 300}, {13, 7, 300}, {10, 10, 150}, {14, 3, 400}, {2, 4, 400}, {11, 5, 200}, {9, 0, 250},
-                                {12, 0, 300}, {15, 0, 500} }},
-                  Mfx::TapeEcho, { { 5, 30 } } },
+                { "INDUS", {{ {"DIST BASS"}, {"INDUS CLAP"}, {"METAL CL HAT"}, {"METAL OP HAT"}, {"METAL CYMBAL"}, {"ANVIL"}, {"SCRAPE"}, {"METAL BELL"},
+                              {"INDUS KICK"}, {"INDUS SNARE"}, {"INDUS TOM", -5}, {"INDUS TOM", 0}, {"INDUS TOM", 5}, {"PIPE"}, {"METAL PERC"}, {"IMPACT"} }},
+                  Mfx::HmsDistortion, { { 0, 35 }, { 3, 100 } } },
+                { "INDUS METAL", {{ {"REESE BASS"}, {"INDUS CLAP", 2}, {"METAL CL HAT"}, {"METAL OP HAT"}, {"METAL CYMBAL", -3}, {"PIPE"}, {"TAMBOURINE"}, {"ANVIL"},
+                                    {"DIST KICK"}, {"RUST SNARE"}, {"METAL TOM", -5}, {"METAL TOM", 0}, {"METAL TOM", 5}, {"METAL PERC"}, {"METAL BELL"}, {"IMPACT"} }} },
+                { "RUST", {{ {"DIST BASS", -2}, {"LOFI CLAP"}, {"LOFI CL HAT"}, {"LOFI OP HAT"}, {"METAL CYMBAL", -5}, {"PIPE", -5}, {"SCRAPE"}, {"ANVIL", -7},
+                             {"DIST KICK", -2}, {"RUST SNARE"}, {"INDUS TOM", -7}, {"INDUS TOM", -3}, {"INDUS TOM", 1}, {"METAL PERC", -3}, {"STATIC"}, {"IMPACT"} }},
+                  Mfx::LofiCompress, { { 4, 70 } } },
+                { "NOISE", {{ {"DIST BASS"}, {"LOFI CLAP"}, {"NOISE CL HAT"}, {"NOISE OP HAT"}, {"909 CRASH"}, {"STATIC"}, {"SHAKER"}, {"GLITCH 1"},
+                              {"NOISE KICK"}, {"NOISE SNARE"}, {"SYNTH TOM", -5}, {"SYNTH TOM", 0}, {"SYNTH TOM", 5}, {"GLITCH 2"}, {"ZAP"}, {"NOISE HIT"} }} },
+                { "ACID", {{ {"FM BASS"}, {"909 CLAP"}, {"909 CL HAT"}, {"909 OP HAT"}, {"909 CRASH"}, {"909 RIDE"}, {"TAMBOURINE"}, {"808 COWBELL"},
+                             {"909 KICK"}, {"909 SNARE"}, {"909 TOM", -5}, {"909 TOM", 0}, {"909 TOM", 5}, {"808 CONGA", 4}, {"808 CONGA", 0}, {"808 CONGA", -5} }} },
+                { "ELECTRO", {{ {"808 BASS"}, {"808 CLAP"}, {"808 CL HAT"}, {"808 OP HAT"}, {"808 CYMBAL"}, {"CLAVES"}, {"MARACAS"}, {"808 COWBELL"},
+                                {"808 KICK SHORT"}, {"808 SNARE"}, {"SYNTH TOM", -5}, {"SYNTH TOM", 0}, {"SYNTH TOM", 5}, {"ZAP"}, {"BONGO"}, {"808 CONGA"} }} },
+                { "AMBIENT", {{ {"SUB BASS"}, {"808 CLAP", -3}, {"NOISE CL HAT", -3}, {"NOISE OP HAT", -3}, {"DARK RIDE", -2}, {"METAL BELL", -5}, {"SHAKER", -3}, {"CLAVES", -7},
+                                {"DUB KICK", 2}, {"CR78 SNARE", -3}, {"PIPE", -12}, {"PIPE", -7}, {"PIPE", -2}, {"BONGO", -5}, {"BONGO"}, {"METAL PERC", -7} }},
+                  Mfx::TapeEcho, { { 5, 35 } } },
+                { "LO-FI", {{ {"808 BASS"}, {"LOFI CLAP"}, {"LOFI CL HAT"}, {"LOFI OP HAT"}, {"909 CRASH", -2}, {"808 RIM"}, {"MARACAS"}, {"808 COWBELL"},
+                              {"LOFI KICK"}, {"LOFI SNARE"}, {"808 TOM", -5}, {"808 TOM", 0}, {"808 TOM", 5}, {"808 CONGA", 4}, {"808 CONGA", 0}, {"808 CONGA", -5} }},
+                  Mfx::LofiCompress, { { 4, 75 } } },
+                { "GLITCH", {{ {"FM BASS"}, {"LOFI CLAP"}, {"NOISE CL HAT"}, {"NOISE OP HAT"}, {"STATIC"}, {"GLITCH 2"}, {"GLITCH 1"}, {"ZAP"},
+                               {"NOISE KICK"}, {"NOISE SNARE"}, {"SYNTH TOM", -5}, {"SYNTH TOM", 0}, {"SYNTH TOM", 5}, {"GLITCH 1", 5}, {"GLITCH 2", -5}, {"ZAP", -7} }},
+                  Mfx::BitCrusher, { { 0, 30 } } },
+                { "DARK TECHNO", {{ {"REESE BASS"}, {"TECHNO CLAP", -2}, {"METAL CL HAT"}, {"METAL OP HAT"}, {"DARK RIDE"}, {"909 RIDE", -3}, {"SHAKER"}, {"METAL PERC"},
+                                    {"BERLIN KICK", -1}, {"TECHNO SNARE", -3}, {"909 TOM", -7}, {"909 TOM", -3}, {"909 TOM", 1}, {"PIPE"}, {"808 CONGA", -3}, {"IMPACT"} }},
+                  Mfx::Saturator, { { 0, 25 } } },
+                { "HARD TECHNO", {{ {"DIST BASS"}, {"TECHNO CLAP"}, {"909 CL HAT"}, {"909 OP HAT"}, {"909 CRASH"}, {"909 RIDE"}, {"TAMBOURINE"}, {"909 RIM"},
+                                    {"HARD KICK"}, {"EBM SNARE"}, {"909 TOM", -5}, {"909 TOM", 0}, {"909 TOM", 5}, {"ZAP"}, {"METAL PERC"}, {"IMPACT"} }},
+                  Mfx::Saturator, { { 0, 35 } } },
             };
             return k;
+        }
+
+        int synthIndexOf (const char* name)
+        {
+            for (int i = 0; i < kNumSynthDrums; ++i)
+                if (juce::String (synthDrumName (i)) == name) return i;
+            jassertfalse;
+            return 0;
         }
     }
 
@@ -909,16 +929,13 @@ namespace mcr7
         for (int p = 0; p < kDrumInsts; ++p)
         {
             const auto& pd = kit.pads[(size_t) p];
-            project.setSynthDrum (t, p, pd.synth);
+            project.setSynthDrum (t, p, synthIndexOf (pd.sound));
             auto& in = tr.insts[(size_t) p];
+            in.p.reset (drumDefs);
             in.p.set (drumDefs, DrumP::Coarse, pd.coarse);
             in.p.set (drumDefs, DrumP::AenvD, pd.decay);
-            in.p.set (drumDefs, DrumP::Cutoff, pd.cutoff);
-            in.p.set (drumDefs, DrumP::Reso, pd.reso);
-            in.p.set (drumDefs, DrumP::Level, pd.level);
-            in.p.set (drumDefs, DrumP::Pan, pd.pan);
-            in.p.set (drumDefs, DrumP::MuteGrp, pd.grp);
-            in.layers[0].p.set (layerDefs, LayerP::Reverse, pd.reverse ? 1 : 0);
+            in.p.set (drumDefs, DrumP::Level, pd.level >= 0 ? pd.level : roleLevel[p]);
+            in.p.set (drumDefs, DrumP::MuteGrp, (p == 2 || p == 3) ? 1 : 0);   // le hat ferme coupe le hat ouvert
         }
         Mfx::setType (tr.kitMfx, kit.mfx);
         for (auto& [k, v] : kit.mfxParams) Mfx::setParam (tr.kitMfx, k, v);

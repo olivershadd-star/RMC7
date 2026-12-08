@@ -723,7 +723,9 @@ namespace mcr7
                 {
                     float lp, bp, hp;
                     svf[c][0].process (in[c], lp, bp, hp);
-                    out[c] = (p[0] == 0 ? lp : bp * 3.0f) * levelGain (6);
+                    // la resonance gonfle les graves (basse au pad 1) : on compense selon RESONANCE
+                    const float qComp = 1.0f / (1.0f + (float) p[3] / 127.0f * 2.0f);
+                    out[c] = std::tanh ((p[0] == 0 ? lp : bp * 3.0f) * qComp) * levelGain (6);
                 }
                 break;
             }

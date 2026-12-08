@@ -528,7 +528,14 @@ namespace mcr7::ui
     {
         const auto pos = e.getPosition();
         for (auto& [i, b] : navAreas)   if (b.contains (pos)) { if (onNavClicked) onNavClicked (i); return; }
-        for (auto& [i, b] : trackAreas) if (b.contains (pos)) { if (onTrackClicked) onTrackClicked (i); return; }
+        for (auto& [i, b] : trackAreas)
+            if (b.contains (pos))
+            {
+                // clic droit sur une piste : choix du type (TONE / DRUM / LOOPER / SAMPLER)
+                if (e.mods.isPopupMenu() && onTrackRightClicked) onTrackRightClicked (i);
+                else if (onTrackClicked) onTrackClicked (i);
+                return;
+            }
         for (auto& a : arrowAreas)      if (a.r.contains (pos)) { if (onRowValue) onRowValue (a.row, a.delta); return; }
         if (menu == nullptr && ! stepEdit.active)
         {

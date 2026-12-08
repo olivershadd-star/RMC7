@@ -26,7 +26,16 @@ namespace mcr7::ui
             return false;
         }
 
-        const char* trackTypeName (int type) { return type == Choices::TrackDrum ? "DRUM" : (type == Choices::TrackLooper ? "LOOPER" : "TONE"); }
+        const char* trackTypeName (int type)
+        {
+            switch (type)
+            {
+                case Choices::TrackDrum:    return "DRUM";
+                case Choices::TrackLooper:  return "LOOPER";
+                case Choices::TrackSampler: return "SAMPLER";
+                default:                    return "TONE";
+            }
+        }
 
         juce::String two (int n) { return juce::String (n).paddedLeft ('0', 2); }
     }
@@ -115,6 +124,7 @@ namespace mcr7::ui
             };
             scr->onNavClicked   = [this] (int i) { navigate (i); };
             scr->onTrackClicked = [this] (int t) { selectTrack (t); refreshBrowser(); repaintScreens(); };
+            scr->onTrackRightClicked = [this] (int t) { selectTrack (t); showTrackTypeMenu (t); };
             scr->onBankClicked  = [this] (int b)
             {
                 const int t = selTrack();
@@ -155,7 +165,7 @@ namespace mcr7::ui
         btnTrackEdit.onClick = [this] (const juce::ModifierKeys&) { openTrackSetting (selTrack()); navSel = 3; };
         btnMeasEdit.onClick  = [this] (const juce::ModifierKeys&) { openClipEdit(); navSel = 2; };
 
-        for (auto* b : { &btnExit, &btnShift, &btnSound, &btnFilter, &btnMod, &btnFx, &btnMfx,
+        for (auto* b : { &btnExit, &btnShift, &btnSound, &btnEnv, &btnFilter, &btnMod, &btnFx, &btnMfx,
                          &btnMeasPrev, &btnMeasNext, &btnProject, &btnTempo, &btnRec, &btnPlay,
                          &btnClip, &btnSeq, &btnNote, &btnScatter, &btnDetail })
             content.addAndMakeVisible (*b);
@@ -177,7 +187,8 @@ namespace mcr7::ui
                 else setBank (bk);
             };
         };
-        bankButton (btnSound,  Bank::Sound,  [this] { if (isLooper (selTrack())) openLooperEdit(); else if (isDrum (selTrack())) openKitEdit(); else openToneEdit(); });
+        bankButton (btnSound,  Bank::Sound,  [this] { openSoundEdit(); });
+        bankButton (btnEnv,    Bank::Env,    [this] { setBank (Bank::Env); });
         bankButton (btnFilter, Bank::Filter, [this] { openUtility(); });
         bankButton (btnMod,    Bank::Mod,    [this] { openMotionMenu(); });
         bankButton (btnFx,     Bank::Fx,     [this] { openCopyMenu(); });
@@ -460,12 +471,11 @@ namespace mcr7::ui
             faders[(size_t) t].setBounds (324 + t * 116, lo + 220, 60, 152);
 
         // ---- CONTROL
-        PanelButton* banks[] = { &btnSound, &btnFilter, &btnMod, &btnFx };
+        PanelButton* banks[] = { &btnSound, &btnEnv, &btnFilter, &btnMod, &btnFx };
         for (int i = 0; i < 4; ++i)
-        {
             cKnobs[(size_t) i].setBounds (784 + i * 120, lo + 218, 92, 100);
-            banks[i]->setBounds (787 + i * 120, lo + 322, 86, 34 + sh);
-        }
+        for (int i = 0; i < 5; ++i)
+            banks[i]->setBounds (778 + i * 93, lo + 322, 85, i == 1 ? 34 : 34 + sh);
 
         // ---- colonne de droite (PAD)
         btnClip.setBounds (1292, lo + 336, 106, 34 + sh);
@@ -595,6 +605,42 @@ namespace mcr7::ui
     int MCR7Editor::selTrack() const { return juce::jlimit (0, kNumTracks - 1, engine.selectedTrack.load()); }
     bool MCR7Editor::isDrum (int t) const { return project.tracks[(size_t) t].type.load() == Choices::TrackDrum; }
     bool MCR7Editor::isLooper (int t) const { return project.tracks[(size_t) t].type.load() == Choices::TrackLooper; }
+    bool MCR7Editor::isSampler (int t) const { return project.tracks[(size_t) t].type.load() == Choices::TrackSampler; }
+
+    void MCR7Editor::setTrackType (int t, int nt)
+    {
+        nt = juce::jlimit (0, 3, nt);
+        if (nt == track (t).type.load()) return;
+        UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
+        track (t).type.store (nt);
+        if (nt == Choices::TrackDrum && ! track (t).insts[0].hasSound())
+            project.loadDefaultKit (t);
+        closeMenu();
+        bindKnobs();
+        refreshBrowser();
+        refreshButtons();
+        repaintScreens();
+        popup ("PISTE " + juce::String (t + 1), trackTypeName (nt), 1000);
+    }
+
+    void MCR7Editor::showTrackTypeMenu (int t)
+    {
+        juce::PopupMenu pm;
+        pm.addSectionHeader ("PISTE " + juce::String (t + 1) + " : TYPE");
+        const int cur = track (t).type.load();
+        const int order[] = { Choices::TrackTone, Choices::TrackDrum, Choices::TrackLooper, Choices::TrackSampler };
+        for (int ty : order) pm.addItem (ty + 1, trackTypeName (ty), true, ty == cur);
+        pm.showMenuAsync (juce::PopupMenu::Options(), [this, t] (int r) { if (r > 0) setTrackType (t, r - 1); });
+    }
+
+    void MCR7Editor::openSoundEdit()
+    {
+        const int t = selTrack();
+        if (isLooper (t)) openLooperEdit();
+        else if (isSampler (t)) openSamplerEdit();
+        else if (isDrum (t)) openKitEdit();
+        else openToneEdit();
+    }
     int MCR7Editor::selInst() const { return juce::jlimit (0, kDrumInsts - 1, engine.selectedInst[(size_t) selTrack()].load()); }
 
     bool MCR7Editor::consumeShift (const juce::ModifierKeys& mods)
@@ -641,7 +687,7 @@ namespace mcr7::ui
         stepSel = -1;
         bindKnobs();
         refreshButtons();
-        const char* names[] = { "SOUND", "FILTER", "MOD", "FX" };
+        const char* names[] = { "SOUND", "ENV", "FILTER", "MOD", "FX" };
         juce::String txt;
         for (auto& kb : knobBindings) txt << (kb.valid() ? kb.name : "-") << "  ";
         popup (names[(int) b], txt.trim(), 900);
@@ -730,6 +776,12 @@ namespace mcr7::ui
         const int t = selTrack();
         auto& tr = track (t);
 
+        if (isSampler (t) || isLooper (t))
+        {
+            browserStep (category ? 0 : 1, delta);
+            return;
+        }
+
         if (isDrum (t))
         {
             const int nPresets = numKitPresets();
@@ -800,6 +852,18 @@ namespace mcr7::ui
                 brBanks.push_back (std::move (mk));
             }
         }
+        else if (type == Choices::TrackSampler)
+        {
+            for (auto [bank, sub] : { std::pair<const char*, const char*> { "SAMPLES", "Samples" }, { "BOUCLES", "Loops" } })
+            {
+                BrowserBank sb { bank, {} };
+                for (const auto& f : userFolder (sub).findChildFiles (juce::File::findFiles, true, "*.wav;*.aif;*.aiff;*.flac"))
+                    if (! f.getFullPathName().contains ("Slices"))
+                        sb.items.push_back ({ f.getFileNameWithoutExtension().toUpperCase(), -1, f.getFullPathName() });
+                std::sort (sb.items.begin(), sb.items.end(), [] (const BrowserEntry& x, const BrowserEntry& y) { return x.name < y.name; });
+                if (! sb.items.empty()) brBanks.push_back (std::move (sb));
+            }
+        }
         else if (type == Choices::TrackLooper)
         {
             BrowserBank lb { "BOUCLES", {} };
@@ -826,7 +890,7 @@ namespace mcr7::ui
         }
 
         // retrouve le son actuel de la piste dans les banques
-        const auto curName = type == Choices::TrackDrum ? track (t).kitName : track (t).tone.name;
+        const auto curName = type == Choices::TrackDrum ? track (t).kitName : type == Choices::TrackSampler ? track (t).smpName : track (t).tone.name;
         const int lb = brLoadedBank[(size_t) t], li = brLoadedItem[(size_t) t];
         const bool stillValid = juce::isPositiveAndBelow (lb, (int) brBanks.size())
                              && juce::isPositiveAndBelow (li, (int) brBanks[(size_t) lb].items.size())
@@ -862,6 +926,11 @@ namespace mcr7::ui
             if (en.preset >= 0) applyKitPreset (project, t, en.preset);
             else project.loadKit (t, juce::File (en.file));
             tr.kitName = en.name;
+        }
+        else if (tr.type.load() == Choices::TrackSampler)
+        {
+            juce::String err;
+            if (! project.loadSamplerSample (t, juce::File (en.file), err)) { popup ("ERREUR", err, 1400); return; }
         }
         else if (tr.type.load() == Choices::TrackLooper)
         {
@@ -924,7 +993,7 @@ namespace mcr7::ui
         rebuildBrowser();
         auto& bi = mainScreen.browser;
         const int type = track (t).type.load();
-        bi.title = juce::String (type == Choices::TrackDrum ? "KITS" : type == Choices::TrackLooper ? "BOUCLES" : "SONS")
+        bi.title = juce::String (type == Choices::TrackDrum ? "KITS" : type == Choices::TrackLooper ? "BOUCLES" : type == Choices::TrackSampler ? "SAMPLES" : "SONS")
                  + "  -  PISTE " + juce::String (t + 1);
         bi.banks.clear();
         for (auto& b : brBanks) bi.banks.push_back (b.name + " " + juce::String ((int) b.items.size()));
@@ -937,6 +1006,7 @@ namespace mcr7::ui
         bi.page = brPage[(size_t) t];
         // la page suit le son charge quand on navigue avec < SON >
         bi.empty = type == Choices::TrackLooper ? "Aucune boucle dans Documents/MCR7/Loops.\nEnregistre une boucle (REC) ou glisse un WAV sur la machine."
+                 : type == Choices::TrackSampler ? "Aucun sample dans Documents/MCR7/Samples.\nGlisse un WAV sur la machine ou mets tes WAV dans ce dossier."
                                                 : "Rien a choisir";
     }
 
@@ -946,7 +1016,7 @@ namespace mcr7::ui
         if (tab == 0) { closeMenu(); navSel = 0; refreshBrowser(); repaintScreens(); return; }
         switch (tab)
         {
-            case 1: if (isLooper (t)) openLooperEdit(); else if (isDrum (t)) openKitEdit(); else openToneEdit(); break;
+            case 1: openSoundEdit(); break;
             case 2: if (padMode == PadMode::Scene) openSceneEdit(); else openClipEdit(); break;
             case 3: openTrackSetting (t); break;
             case 4: openNoteSetting(); break;
@@ -1104,7 +1174,24 @@ namespace mcr7::ui
         e.kind = UiEvent::NoteOn;
         e.track = (int8_t) t;
         e.b = (int16_t) velo;
-        if (isDrum (t))
+        if (isSampler (t) && track (t).smp.get (SamplerP::Mode) == Choices::SmpSlice)
+        {
+            // SAMPLER en SLICE : chaque pad joue sa tranche (notes 36 a 51)
+            e.a = (int16_t) (SamplerEngine::kSliceBaseNote + pad);
+            if (engine.recArmed.load() && ! engine.playing.load())
+            {
+                auto& clip = currentClip (t);
+                const int L = clipLength (t);
+                stepCursor = juce::jlimit (0, L - 1, stepCursor);
+                auto& s = clip.tone[(size_t) stepCursor];
+                s.clear();
+                s.note[0].store ((int8_t) e.a);
+                s.vel[0].store ((uint8_t) velo);
+                s.len[0].store (4);
+                stepCursor = (stepCursor + 1) % L;
+            }
+        }
+        else if (isDrum (t))
         {
             e.a = (int16_t) pad;
             engine.selectedInst[(size_t) t].store (pad);
@@ -1312,27 +1399,44 @@ namespace mcr7::ui
         return b;
     }
 
+    MCR7Editor::KnobBinding MCR7Editor::makeSmpKnob (int param, const juce::String& name)
+    {
+        KnobBinding b;
+        b.name = name;
+        b.min = samplerDefs[param].min; b.max = samplerDefs[param].max;
+        b.get = [this, param] { return track (selTrack()).smp.get (param); };
+        b.set = [this, param] (int v) { track (selTrack()).smp.set (samplerDefs, param, v); };
+        b.format = [param] (int v) { return formatParam (samplerDefs[param], v); };
+        return b;
+    }
+
+    MCR7Editor::KnobBinding MCR7Editor::makeMfxTypeKnob()
+    {
+        // FX : le premier bouton choisit directement l'effet de la piste
+        KnobBinding b;
+        const int t = selTrack();
+        MfxSlot& slot = isDrum (t) ? track (t).kitMfx : track (t).tone.mfx;
+        b.name = "EFFET";
+        b.min = 0; b.max = Mfx::NumTypes - 1;
+        b.get = [&slot] { return slot.type.load(); };
+        b.set = [this, &slot] (int v) { if (v != slot.type.load()) { Mfx::setType (slot, v); pendingReopen = true; } };
+        b.format = [] (int v) { return juce::String (Mfx::info (v).name); };
+        return b;
+    }
+
     MCR7Editor::KnobBinding MCR7Editor::makeMfxKnob (bool depth)
     {
+        // FX : reglage principal de l'effet choisi
         KnobBinding b;
         const int t = selTrack();
         const bool drum = isDrum (t);
         MfxSlot& slot = drum ? track (t).kitMfx : track (t).tone.mfx;
         const auto& ti = Mfx::info (slot.type.load());
-        const int idx = depth ? ti.depth : ti.prm;
-        if (idx < 0)
-        {
-            // MFX en THRU : le bouton choisit le type d'effet
-            if (depth) return {};
-            b.name = "MFX TYPE";
-            b.min = 0; b.max = Mfx::NumTypes - 1;
-            b.get = [&slot] { return slot.type.load(); };
-            b.set = [this, &slot] (int v) { Mfx::setType (slot, v); pendingReopen = true; };
-            b.format = [] (int v) { return juce::String (Mfx::info (v).name); };
-            return b;
-        }
+        int idx = depth ? ti.depth : ti.prm;
+        if (idx < 0) idx = ti.depth;
+        if (idx < 0) return {};
         const auto& pd = ti.params[idx];
-        b.name = juce::String ("MFX ") + pd.name;
+        b.name = juce::String (pd.name).toUpperCase();
         b.min = pd.min; b.max = pd.max;
         b.get = [&slot, idx] { return slot.get (idx); };
         b.set = [&slot, idx] (int v) { Mfx::setParam (slot, idx, v); };
@@ -1457,25 +1561,55 @@ namespace mcr7::ui
             return;
         }
 
-        if (! isDrum (t))
+        if (isSampler (t))
         {
             switch (bank)
             {
                 case Bank::Sound:
+                    knobBindings = { makeSmpKnob (SamplerP::Coarse, "PITCH"), makeSmpKnob (SamplerP::Gain, "GAIN"),
+                                     makeSmpKnob (SamplerP::Drive, "DRIVE"), makeSmpKnob (SamplerP::Tone, "TONE") };
+                    break;
+                case Bank::Env:
+                    knobBindings = { makeSmpKnob (SamplerP::AenvA, "ATTACK"), makeSmpKnob (SamplerP::AenvD, "DECAY"),
+                                     makeSmpKnob (SamplerP::AenvS, "SUSTAIN"), makeSmpKnob (SamplerP::AenvR, "RELEASE") };
+                    break;
+                case Bank::Filter:
+                    knobBindings = { makeSmpKnob (SamplerP::FltType, "TYPE"), makeSmpKnob (SamplerP::Cutoff, "CUTOFF"),
+                                     makeSmpKnob (SamplerP::Reso, "RESO"), makeSmpKnob (SamplerP::FenvDepth, "ENV AMOUNT") };
+                    break;
+                case Bank::Mod:
+                    knobBindings = { makeSmpKnob (SamplerP::Start, "START"), makeSmpKnob (SamplerP::End, "END"),
+                                     makeSmpKnob (SamplerP::Mode, "MODE"), makeSmpKnob (SamplerP::Root, "ROOT") };
+                    break;
+                case Bank::Fx:
+                    knobBindings = { makeMfxTypeKnob(), makeMfxKnob (false),
+                                     makeMixKnob (TrackP::RevSend, "REVERB"), makeMixKnob (TrackP::DlySend, "DELAY") };
+                    break;
+            }
+        }
+        else if (! isDrum (t))
+        {
+            switch (bank)
+            {
+                case Bank::Sound:
+                    knobBindings = { makeToneKnob (ToneP::Coarse, "PITCH"), makeToneKnob (ToneP::Level, "GAIN"),
+                                     makeToneKnob (ToneP::DriveOfs, "DRIVE"), makeToneKnob (ToneP::ToneOfs, "TONE") };
+                    break;
+                case Bank::Env:
                     knobBindings = { makeToneKnob (ToneP::AttackOfs, "ATTACK"), makeToneKnob (ToneP::DecayOfs, "DECAY"),
-                                     makeToneKnob (ToneP::ReleaseOfs, "RELEASE"), makeToneKnob (ToneP::Coarse, "PITCH") };
+                                     makeToneKnob (ToneP::SustainOfs, "SUSTAIN"), makeToneKnob (ToneP::ReleaseOfs, "RELEASE") };
                     break;
                 case Bank::Filter:
                     knobBindings = { makeToneKnob (ToneP::CutoffOfs, "CUTOFF"), makeToneKnob (ToneP::ResoOfs, "RESO"),
-                                     makeToneKnob (ToneP::FenvDepthOfs, "ENV DEPTH"), makeToneKnob (ToneP::Xmod12, "XMOD 1-2") };
+                                     makeToneKnob (ToneP::FenvDepthOfs, "ENV AMOUNT"), makeToneKnob (ToneP::LfoFilterOfs, "LFO FILTER") };
                     break;
                 case Bank::Mod:
-                    knobBindings = { makeToneKnob (ToneP::LfoRateOfs, "LFO RATE"), makeToneKnob (ToneP::LfoPitchOfs, "PITCH DPT"),
-                                     makeToneKnob (ToneP::LfoFilterOfs, "FILTER DPT"), makeToneKnob (ToneP::LfoAmpOfs, "AMP DPT") };
+                    knobBindings = { makeToneKnob (ToneP::LfoRateOfs, "LFO RATE"), makeToneKnob (ToneP::LfoPitchOfs, "LFO PITCH"),
+                                     makeToneKnob (ToneP::LfoAmpOfs, "LFO AMP"), makeToneKnob (ToneP::Pan, "PAN") };
                     break;
                 case Bank::Fx:
-                    knobBindings = { makeMfxKnob (false), makeMfxKnob (true),
-                                     makeMixKnob (TrackP::RevSend, "REV SEND"), makeMixKnob (TrackP::DlySend, "DLY SEND") };
+                    knobBindings = { makeMfxTypeKnob(), makeMfxKnob (false),
+                                     makeMixKnob (TrackP::RevSend, "REVERB"), makeMixKnob (TrackP::DlySend, "DELAY") };
                     break;
             }
         }
@@ -1484,20 +1618,24 @@ namespace mcr7::ui
             switch (bank)
             {
                 case Bank::Sound:
-                    knobBindings = { makeDrumKnob (DrumP::Coarse, "PITCH"), makeDrumKnob (DrumP::AenvA, "ATTACK"),
-                                     makeDrumKnob (DrumP::AenvD, "DECAY"), makeDrumKnob (DrumP::Level, "INST LEVEL") };
+                    knobBindings = { makeDrumKnob (DrumP::Coarse, "PITCH"), makeDrumKnob (DrumP::Level, "GAIN"),
+                                     makeDrumKnob (DrumP::Drive, "DRIVE"), makeDrumKnob (DrumP::Tone, "TONE") };
+                    break;
+                case Bank::Env:
+                    knobBindings = { makeDrumKnob (DrumP::AenvA, "ATTACK"), makeDrumKnob (DrumP::AenvD, "DECAY"),
+                                     makeDrumKnob (DrumP::AenvS, "SUSTAIN"), makeDrumKnob (DrumP::AenvR, "RELEASE") };
                     break;
                 case Bank::Filter:
-                    knobBindings = { makeDrumKnob (DrumP::Cutoff, "CUTOFF"), makeDrumKnob (DrumP::Reso, "RESO"),
-                                     makeDrumKnob (DrumP::FenvDepth, "ENV DEPTH"), makeDrumKnob (DrumP::FltType, "FLT TYPE") };
+                    knobBindings = { makeDrumKnob (DrumP::FltType, "TYPE"), makeDrumKnob (DrumP::Cutoff, "CUTOFF"),
+                                     makeDrumKnob (DrumP::Reso, "RESO"), makeDrumKnob (DrumP::FenvDepth, "ENV AMOUNT") };
                     break;
                 case Bank::Mod:
-                    knobBindings = { makeDrumKnob (DrumP::PenvDepth, "PENV DEPTH"), makeDrumKnob (DrumP::PenvD, "PENV DECAY"),
-                                     makeDrumKnob (DrumP::Pan, "INST PAN"), makeDrumKnob (DrumP::MuteGrp, "MUTE GRP") };
+                    knobBindings = { makeDrumKnob (DrumP::PenvDepth, "PITCH DROP"), makeDrumKnob (DrumP::PenvD, "DROP TIME"),
+                                     makeDrumKnob (DrumP::Pan, "PAN"), makeDrumKnob (DrumP::Variation, "VARIATION") };
                     break;
                 case Bank::Fx:
-                    knobBindings = { makeMfxKnob (false), makeMfxKnob (true),
-                                     makeMixKnob (TrackP::RevSend, "REV SEND"), makeMixKnob (TrackP::DlySend, "DLY SEND") };
+                    knobBindings = { makeMfxTypeKnob(), makeMfxKnob (false),
+                                     makeMixKnob (TrackP::RevSend, "REVERB"), makeMixKnob (TrackP::DlySend, "DELAY") };
                     break;
             }
         }
@@ -1608,6 +1746,7 @@ namespace mcr7::ui
         btnMfx.lit = project.globalMfxOn.load();
         btnMfx.repaint();
         btnSound.lit  = bank == Bank::Sound  && stepSel < 0;
+        btnEnv.lit    = bank == Bank::Env    && stepSel < 0;
         btnFilter.lit = bank == Bank::Filter && stepSel < 0;
         btnMod.lit    = bank == Bank::Mod    && stepSel < 0;
         btnFx.lit     = bank == Bank::Fx     && stepSel < 0;
@@ -1644,7 +1783,7 @@ namespace mcr7::ui
             b.repaint();
         }
 
-        for (auto* b : { &btnShift, &btnSound, &btnFilter, &btnMod, &btnFx, &btnClip, &btnSeq, &btnNote, &btnScatter,
+        for (auto* b : { &btnShift, &btnSound, &btnEnv, &btnFilter, &btnMod, &btnFx, &btnClip, &btnSeq, &btnNote, &btnScatter,
                          &btnRec, &btnPlay, &btnProject, &btnMeasPrev, &btnMeasNext })
             b->repaint();
     }
@@ -1813,6 +1952,10 @@ namespace mcr7::ui
                 else
                     ht.sound = (lp != nullptr ? lp->name.substring (0, 10) : juce::String ("(vide)")) + " " + juce::String (bars) + "BAR";
             }
+            else if (isSampler (t))
+            {
+                ht.sound = tr.smpName.substring (0, 12) + (tr.smp.get (SamplerP::Mode) == Choices::SmpSlice ? " SLICE" : " KEY");
+            }
             else if (isDrum (t))
             {
                 auto* s = tr.insts[(size_t) engine.selectedInst[(size_t) t].load()].firstSample();
@@ -1876,6 +2019,11 @@ namespace mcr7::ui
             {
                 ht.sound = track (tt).kitName;
                 ht.category = "KIT";
+            }
+            else if (isSampler (tt))
+            {
+                ht.sound = track (tt).smpName;
+                ht.category = track (tt).smp.get (SamplerP::Mode) == Choices::SmpSlice ? "SAMPLER SLICE" : "SAMPLER KEY";
             }
             else
             {
@@ -2050,7 +2198,7 @@ namespace mcr7::ui
         }
         m->tabs.push_back (std::move (lib));
 
-        openMenu (std::move (m), [this] { if (isDrum (selTrack())) openKitEdit(); else openToneEdit(); });
+        openMenu (std::move (m), [this] { openSoundEdit(); });
     }
 
     void MCR7Editor::openKitEdit()
@@ -2087,7 +2235,7 @@ namespace mcr7::ui
             return tab;
         };
 
-        m->tabs.push_back (instPage ("INST"));
+        m->tabs.push_back (instPage ("SOUND"));
 
         // couches (WAVE 1-3)
         MenuTab wave;
@@ -2112,7 +2260,7 @@ namespace mcr7::ui
         }));
         m->tabs.push_back (std::move (wave));
 
-        for (auto* pg : { "PENV", "FILTER", "FENV", "AENV" })
+        for (auto* pg : { "ENV", "FILTER", "MOD" })
             m->tabs.push_back (instPage (pg));
         m->tabs.push_back (mfxTab ([this]() -> MfxSlot& { return track (selTrack()).kitMfx; }, false));
 
@@ -2141,7 +2289,7 @@ namespace mcr7::ui
         }));
         m->tabs.push_back (std::move (kit));
 
-        openMenu (std::move (m), [this] { if (isDrum (selTrack())) openKitEdit(); else openToneEdit(); });
+        openMenu (std::move (m), [this] { openSoundEdit(); });
     }
 
 
@@ -2159,13 +2307,14 @@ namespace mcr7::ui
         type.value = [this, t] { return juce::String (trackTypeName (track (t).type.load())); };
         type.change = [this, t] (int d)
         {
-            const int nt = juce::jlimit (0, 2, track (t).type.load() + d);
+            const int nt = juce::jlimit (0, 3, track (t).type.load() + d);
             if (nt == track (t).type.load()) return;
             UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
             track (t).type.store (nt);
             if (nt == Choices::TrackDrum && ! track (t).insts[0].hasSound())
                 project.loadDefaultKit (t);
             bindKnobs();
+            refreshBrowser();
         };
         gen.items.push_back (type);
         gen.items.push_back (pickerItem ("Sound Src", 0, 1,
@@ -2635,6 +2784,41 @@ namespace mcr7::ui
         openMenu (std::move (m), [this] { if (isLooper (selTrack())) openLooperEdit(); else closeMenu(); });
     }
 
+    void MCR7Editor::openSamplerEdit()
+    {
+        const int t = selTrack();
+        auto& tr = track (t);
+        auto m = std::make_unique<Menu>();
+        m->title = "SAMPLER EDIT  TRACK " + juce::String (t + 1);
+
+        MenuTab smp = pageFromDefs ("SAMPLE", tr.smp, samplerDefs, "SAMPLE");
+        smp.items.insert (smp.items.begin(), infoItem ("Sample", [this, t] { return track (t).smpName; }));
+        smp.items.push_back (actionItem ("CHARGER UN SAMPLE", [this] { chooseSamplerFile(); }));
+        smp.items.push_back (actionItem ("DOSSIER DES SAMPLES", [this] { userFolder ("Samples").revealToUser(); }));
+        m->tabs.push_back (std::move (smp));
+        m->tabs.push_back (pageFromDefs ("SOUND", tr.smp, samplerDefs, "SOUND"));
+        m->tabs.push_back (pageFromDefs ("ENV", tr.smp, samplerDefs, "ENV"));
+        m->tabs.push_back (pageFromDefs ("FILTER", tr.smp, samplerDefs, "FILTER"));
+        m->tabs.push_back (mfxTab ([this]() -> MfxSlot& { return track (selTrack()).tone.mfx; }, false));
+        openMenu (std::move (m), [this] { openSoundEdit(); });
+    }
+
+    void MCR7Editor::chooseSamplerFile()
+    {
+        const int t = selTrack();
+        chooser = std::make_unique<juce::FileChooser> ("Sample pour la piste " + juce::String (t + 1), userFolder ("Samples"),
+                                                       "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this, t] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult();
+            if (! f.existsAsFile()) return;
+            juce::String err;
+            if (project.loadSamplerSample (t, f, err)) { popup ("SAMPLER", track (t).smpName.substring (0, 14), 1300); refreshBrowser(); repaintScreens(); }
+            else popup ("ERREUR", err, 1600);
+        });
+    }
+
     void MCR7Editor::chooseLoopFile()
     {
         const int t = selTrack();
@@ -3021,6 +3205,14 @@ namespace mcr7::ui
                        + "  " + juce::String (track (t).clips[(size_t) c].settings.get (ClipP::LoopBars)) + " BAR", 1500);
             else
                 popup ("ERREUR", err, 1500);
+            return;
+        }
+
+        if (isSampler (t))
+        {
+            juce::String err;
+            if (project.loadSamplerSample (t, first, err)) { popup ("SAMPLER", track (t).smpName.substring (0, 14), 1300); refreshBrowser(); repaintScreens(); }
+            else popup ("ERREUR", err, 1500);
             return;
         }
 

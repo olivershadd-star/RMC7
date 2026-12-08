@@ -55,6 +55,8 @@ namespace mcr7
             // MATRIX CONTROL
             Mx1Src, Mx1Dst, Mx1Sens, Mx2Src, Mx2Dst, Mx2Sens,
             Mx3Src, Mx3Dst, Mx3Sens, Mx4Src, Mx4Dst, Mx4Sens,
+            // OFFSETS ajoutes en v0.11 (rangees SOUND et ENV)
+            SustainOfs, DriveOfs, ToneOfs,
             Count
         };
     }
@@ -121,7 +123,8 @@ namespace mcr7
                         DstLfo1Rate, DstLfo1Pitch, DstLfo1Filter, DstFenvDepth, DstXmod, DstStep1 };
         enum Scales   { S8, S16, S32, S4T, S8T, S16T };
         enum Modes    { MFwd, MRev, MFwdRev, MInv, MRnd };
-        enum TrackType{ TrackTone, TrackDrum, TrackLooper };
+        enum TrackType{ TrackTone, TrackDrum, TrackLooper, TrackSampler };
+        enum SamplerModes { SmpKey, SmpSlice };
         enum LoopSrc { LoopResample, LoopInput };
         enum SoundSrcs { SrcTrack, SrcClip };
         enum LoopRecModes { LoopOverdub, LoopReplace };
@@ -146,6 +149,8 @@ namespace mcr7
             FenvDepth, FenvA, FenvD,
             // AMP ENV
             AenvA, AenvD, AenvS, AenvR,
+            // SOUND (v0.11)
+            Drive, Tone, Variation,
             Count
         };
     }
@@ -154,6 +159,19 @@ namespace mcr7
     namespace LayerP
     {
         enum : int { Switch, Level, Pan, Coarse, Fine, VelLo, VelHi, VelFade, Start, End, Reverse, Gain, Count };
+    }
+
+    // --------------------------------------------------------------- SAMPLER (v0.11)
+    namespace SamplerP
+    {
+        enum : int
+        {
+            Mode, Root, Coarse, Fine, Gain, Drive, Tone, VelSens, Pan,
+            Start, End, Loop, Reverse, Slices,
+            AenvA, AenvD, AenvS, AenvR,
+            FltType, Cutoff, Reso, FenvDepth, FenvD,
+            Count
+        };
     }
 
     // --------------------------------------------------------------- PISTE (mixage)
@@ -200,6 +218,7 @@ namespace mcr7
     extern const ParamDef drumDefs  [DrumP::Count];
     extern const ParamDef layerDefs [LayerP::Count];
     extern const ParamDef trackDefs [TrackP::Count];
+    extern const ParamDef samplerDefs[SamplerP::Count];
     extern const ParamDef clipDefs  [ClipP::Count];
     extern const ParamDef globalDefs[GlobalP::Count];
 

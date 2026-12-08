@@ -6,6 +6,7 @@
 #include "Core/Project.h"
 #include "ToneEngine.h"
 #include "DrumEngine.h"
+#include "SamplerEngine.h"
 #include "GlobalFx.h"
 #include "Mfx.h"
 #include "Scatter.h"
@@ -120,6 +121,7 @@ namespace mcr7
 
         std::array<ToneEngine, kNumTracks> tones;
         std::array<DrumEngine, kNumTracks> drums;
+        std::array<SamplerEngine, kNumTracks> samplers;
         GlobalFx fx;
         std::array<MfxUnit, kNumTracks> trackMfx;
         MfxUnit masterMfx;

@@ -66,7 +66,7 @@ namespace mcr7
             s.aL[0] = 0.0f;
             s.aL[1] = (float) s.v[AenvL1] / 1023.0f;
             s.aL[2] = (float) s.v[AenvL2] / 1023.0f;
-            s.aL[3] = (float) s.v[AenvL3] / 1023.0f;
+            s.aL[3] = juce::jlimit (0.0f, 1.0f, (float) s.v[AenvL3] / 1023.0f + (float) common[ToneP::SustainOfs] / 63.0f);
             s.aL[4] = 0.0f;
             s.aT[0] = tsec (clampT (s.v[AenvT1] + att));
             s.aT[1] = tsec (clampT (s.v[AenvT2] + dec));
@@ -456,7 +456,9 @@ namespace mcr7
             if (st.hpfOn)
                 st.hpf.set (cutoffHzFrom1023 ((float) pv[HpfCutoff]), 0.7071f, fsr);
 
-            st.eq.set ((float) pv[EqLow], (float) pv[EqMid], (float) pv[EqHigh], fsr);
+            // TONE de la rangee SOUND : bascule graves / aigus
+            const float tilt = (float) common[ToneP::ToneOfs] / 64.0f;
+            st.eq.set ((float) pv[EqLow] - tilt * 8.0f, (float) pv[EqMid], (float) pv[EqHigh] + tilt * 10.0f, fsr);
 
             // ---- COMB / FORMANT (types de TVF ajoutes)
             if (pv[FltModel] == Choices::ModelTVF && pv[TvfType] == Choices::FComb)
@@ -539,7 +541,7 @@ namespace mcr7
             }
 
             // ---- saturation (avant le filtre)
-            st.driveGain = 1.0f + (float) pv[Drive] / 127.0f * 24.0f;
+            st.driveGain = 1.0f + (float) juce::jlimit (0, 127, pv[Drive] + common[ToneP::DriveOfs]) / 127.0f * 24.0f;
 
             // ---- XMOD (profondeur de la paire)
             const bool second = (p & 1) == 1;
@@ -799,7 +801,10 @@ namespace mcr7
                             x *= 2.0f;   // un sample est en general moins fort qu'un oscillateur
                             break;
                         }
-                        default: break;
+                        default:
+                            if (common[ToneP::DriveOfs] > 0)   // DRIVE de la rangee SOUND : saturation douce
+                                x = std::tanh (x * st.driveGain) / std::tanh (st.driveGain);
+                            break;
                     }
                     st.prevRaw = st.raw;
                     st.raw = x;

@@ -63,8 +63,12 @@ namespace mcr7
         const float sens = (float) pp.get (DrumP::VelSens) / 127.0f;
         const float velGain = 1.0f - sens * (1.0f - (float) velocity / 127.0f);
         const float lvl = (float) pp.get (DrumP::Level) / 127.0f;
-        const float instGain = lvl * lvl * velGain * 0.5f;
-        const double instSemis = pp.get (DrumP::Coarse) + pp.get (DrumP::Fine) / 100.0;
+        // VARIATION : petit hasard de hauteur et de niveau a chaque coup
+        const float var = (float) pp.get (DrumP::Variation) / 127.0f;
+        const float varGain = 1.0f - var * 0.35f * rng.nextFloat();
+        const double varSemis = (double) (var * (rng.nextFloat() * 2.0f - 1.0f));
+        const float instGain = lvl * lvl * velGain * varGain * 0.5f;
+        const double instSemis = pp.get (DrumP::Coarse) + pp.get (DrumP::Fine) / 100.0 + varSemis;
 
         // Couches (WMT)
         bool any = false;
@@ -120,13 +124,28 @@ namespace mcr7
         v.ctrl = 0;
 
         // Enveloppe d'ampli
+        // vraie ADSR :
+        //  SUSTAIN : attaque, decay vers le sustain, tenu jusqu'a la fin de la note, puis release
+        //  NO-SUS  : attaque, decay vers le sustain pendant la duree DECAY, puis release automatique
+        //            (DECAY au maximum = tout le sample)
         v.sustainMode = pp.get (DrumP::EnvMode) == Choices::EnvSustain;
         const int decay = pp.get (DrumP::AenvD);
-        v.endless = ! v.sustainMode && decay >= 1023;   // NO-SUS + Decay 1023 : tout le sample
-        const float sus = v.sustainMode ? (float) pp.get (DrumP::AenvS) / 1023.0f : 0.0f;
-        v.aenv.set (tsec (pp.get (DrumP::AenvA)), v.endless ? 100000.0f : tsec (decay) * 0.5f, v.endless ? 1.0f : sus,
-                    tsec (pp.get (DrumP::AenvR)), fsr);
+        v.endless = ! v.sustainMode && decay >= 1023;
+        const float sus = (float) pp.get (DrumP::AenvS) / 1023.0f;
+        const float atk = tsec (pp.get (DrumP::AenvA));
+        const float dec = tsec (decay) * 0.5f;
+        v.aenv.set (atk, v.endless ? 100000.0f : dec, v.endless ? 1.0f : sus, juce::jmax (0.002f, tsec (pp.get (DrumP::AenvR))), fsr);
         v.aenv.noteOn (true);
+        v.holdSamples = (uint32_t) ((atk + dec) * fsr);
+
+        // DRIVE et TONE
+        const float drv = (float) pp.get (DrumP::Drive) / 127.0f;
+        v.drive = 1.0f + drv * drv * 14.0f;
+        v.driveNorm = 1.0f / std::pow (v.drive, 0.6f);   // le DRIVE epaissit sans faire exploser le volume
+        const float tn = (float) pp.get (DrumP::Tone) / 64.0f;
+        v.toneLo = tn > 0.0f ? 1.0f - 0.75f * tn : 1.0f;
+        v.toneHi = tn < 0.0f ? 1.0f + 0.95f * tn : 1.0f + 1.2f * tn;
+        v.tiltL = {}; v.tiltR = {};
 
         // Enveloppes de pitch et de filtre (attaque / decroissance)
         v.penvDepth  = (float) pp.get (DrumP::PenvDepth);
@@ -173,8 +192,13 @@ namespace mcr7
 
         if (v.fltType != Choices::FOff)
         {
-            const float oct = v.fenvDepth * adValue (v.samples, v.fenvAttack, v.fenvDecay);
-            const float hz = cutoffHzFrom1023 (v.cutoff) * std::pow (2.0f, oct);
+            // ENV AMOUNT : le filtre s'ouvre au coup puis revient au cutoff.
+            // Si le cutoff est trop haut pour que l'ouverture s'entende, le point de repos descend
+            // juste assez : le reglage est toujours audible, meme filtre grand ouvert.
+            const float env = adValue (v.samples, v.fenvAttack, v.fenvDecay);
+            float rest = cutoffHzFrom1023 (v.cutoff);
+            if (v.fenvDepth > 0.0f) rest = juce::jmin (rest, 18000.0f / std::pow (2.0f, v.fenvDepth));
+            const float hz = rest * std::pow (2.0f, v.fenvDepth * env);
             v.filterL.set (hz, v.q, (float) sr);
             v.filterR.set (hz, v.q, (float) sr);
         }
@@ -235,6 +259,21 @@ namespace mcr7
                     sr2 = v.filterR.process (v.fltType, v.steep, sr2);
                 }
 
+                if (v.drive > 1.001f)
+                {
+                    sl = std::tanh (sl * v.drive) * v.driveNorm;
+                    sr2 = std::tanh (sr2 * v.drive) * v.driveNorm;
+                }
+                if (v.toneLo != 1.0f || v.toneHi != 1.0f)
+                {
+                    const float ta = 0.11f * 48000.0f / (float) sr;
+                    const float lo = v.tiltL.lp (sl, ta), lo2 = v.tiltR.lp (sr2, ta);
+                    sl = lo * v.toneLo + (sl - lo) * v.toneHi;
+                    sr2 = lo2 * v.toneLo + (sr2 - lo2) * v.toneHi;
+                }
+
+                if (! v.sustainMode && ! v.endless && v.samples >= v.holdSamples && v.aenv.stage != dsp::Adsr::Release)
+                    v.aenv.noteOff();
                 const float e = v.aenv.process();
                 if (v.choking) v.fade *= chokeCoef;
                 const float a = e * v.fade;

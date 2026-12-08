@@ -71,7 +71,7 @@ namespace mcr7::ui
 
         std::function<void (int)> onTabClicked, onRowClicked, onChipClicked;
         std::function<void (int)> onWheel;
-        std::function<void (int)> onNavClicked, onTrackClicked, onBankClicked, onItemClicked;
+        std::function<void (int)> onNavClicked, onTrackClicked, onTrackRightClicked, onBankClicked, onItemClicked;
         std::function<void (int what, int delta)> onBrowseStep;   // what : 0 banque, 1 son, 2 page
         std::function<void (int row, int delta)> onRowValue;      // fleches < > d'un reglage
 

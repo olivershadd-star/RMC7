@@ -177,18 +177,19 @@ int main (int argc, char** argv)
         Project pr;
         MachineEngine en (pr);
         en.prepare (sr, block);
-        auto& inst = pr.tracks[0].insts[0];
+        auto& inst = pr.tracks[0].insts[9];
         inst.layers[1].sample.store (inst.layers[0].sample.load());
         inst.layers[0].p.set (layerDefs, LayerP::VelHi, 80);
         inst.layers[1].p.set (layerDefs, LayerP::VelLo, 81);
         inst.layers[1].p.set (layerDefs, LayerP::Reverse, 1);
+        inst.layers[1].p.set (layerDefs, LayerP::End, 250);
         inst.p.set (drumDefs, DrumP::EnvMode, Choices::EnvSustain);
         inst.p.set (drumDefs, DrumP::AenvS, 600);
         inst.p.set (drumDefs, DrumP::FltType, Choices::FLpf);
         inst.p.set (drumDefs, DrumP::Cutoff, 500);
         inst.p.set (drumDefs, DrumP::FenvDepth, 40);
         for (int t = 1; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
-        UiEvent e; e.kind = UiEvent::NoteOn; e.track = 0; e.a = 0; e.b = 120;
+        UiEvent e; e.kind = UiEvent::NoteOn; e.track = 0; e.a = 9; e.b = 120;
         en.push (e);
         juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
         double pk = 0.0;
@@ -236,7 +237,8 @@ int main (int argc, char** argv)
             MachineEngine en (pr);
             en.prepare (sr, block);
             auto& dc = pr.tracks[0].clips[0];
-            for (int st = 0; st < 16; st += 2) dc.drum[(size_t) st][(size_t) (st % 4 == 0 ? 0 : 1)].vel.store (110);
+            for (int st = 0; st < 16; st += 2) dc.drum[(size_t) st][(size_t) (st % 4 == 0 ? 8 : 9)].vel.store (110);
+            for (int st = 3; st < 16; st += 4) dc.drum[(size_t) st][0].vel.store (110);   // basse du pad 1
             auto& bc = pr.tracks[1].clips[0];
             for (int st = 0; st < 16; st += 3) setStep (bc, st, 36 + st, 100, 2);
             if (where == 0) { Mfx::setType (pr.globalMfx, mt); pr.globalMfxOn.store (true); }
@@ -621,6 +623,94 @@ int main (int argc, char** argv)
         const bool okd = fin && pk > 0.05f && pk <= 1.0f;
         if (! okd) ++presetFail;
         if (d >= 16 || ! okd) std::printf ("  DRUM %-12s peak=%.3f %s\n", synthDrumName (d), pk, okd ? "" : "<-- A VERIFIER");
+    }
+
+    // ---------------------------------------------------------- batterie v0.11 : ADSR, DRIVE, TONE, ENV AMOUNT
+    {
+        auto hit = [&] (std::function<void (DrumInst&)> tweak, double& tailOut)
+        {
+            Project pr;
+            auto& in = pr.tracks[0].insts[9];   // snare
+            tweak (in);
+            DrumEngine de; de.prepare (sr); de.update (pr.tracks[0]);
+            de.trigger (9, 120);
+            std::vector<float> L ((size_t) (sr * 0.6), 0.0f), R (L.size(), 0.0f);
+            de.render (L.data(), R.data(), 0, (int) L.size());
+            double e = 0.0, tail = 0.0;
+            for (size_t i = 0; i < L.size(); ++i) { e += L[i] * L[i]; if (i > (size_t) (sr * 0.08)) tail += L[i] * L[i]; }
+            tailOut = tail;
+            return std::sqrt (e / (double) L.size());
+        };
+        double t0, t1, t2, t3, t4, t5;
+        const double base  = hit ([] (DrumInst&) {}, t0);
+        const double shortD = hit ([] (DrumInst& in) { in.p.set (drumDefs, DrumP::AenvD, 250); in.p.set (drumDefs, DrumP::AenvR, 60); }, t1);
+        const double drv   = hit ([] (DrumInst& in) { in.p.set (drumDefs, DrumP::Drive, 127); }, t2);
+        const double dark  = hit ([] (DrumInst& in) { in.p.set (drumDefs, DrumP::Tone, -64); }, t3);
+        const double fenv  = hit ([] (DrumInst& in) { in.p.set (drumDefs, DrumP::FenvDepth, 50); }, t4);
+        const double susLo = hit ([] (DrumInst& in) { in.p.set (drumDefs, DrumP::AenvD, 500); in.p.set (drumDefs, DrumP::AenvS, 0); }, t5);
+        std::printf ("batterie : base=%.4f decay court (queue %.4f/%.4f) drive=%.4f tone-=%.4f envAmount=%.4f sustain0 (queue %.4f)\n",
+                     base, t1, t0, drv, dark, fenv, t5);
+        const bool okb = t1 < t0 * 0.7 && drv > base * 1.15 && dark < base * 0.95 && std::abs (fenv - base) > base * 0.05 && t5 < t0 * 0.95;
+        if (! okb) { ++presetFail; std::printf ("  BATTERIE v0.11 <-- A VERIFIER\n"); }
+    }
+
+    // ---------------------------------------------------------- SAMPLER : KEY (hauteur) et SLICE (16 tranches)
+    {
+        Project pr;
+        auto sine = std::make_unique<SampleData>();
+        sine->sampleRate = sr;
+        sine->buffer.setSize (1, (int) sr);
+        for (int i = 0; i < (int) sr; ++i) sine->buffer.setSample (0, i, 0.8f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / sr));
+        auto& tr = pr.tracks[3];
+        tr.type.store (Choices::TrackSampler);
+        tr.smpSample.store (sine.get());
+
+        auto freqOf = [&] (int note)
+        {
+            SamplerEngine se; se.prepare (sr); se.update (tr);
+            se.noteOn (note, 100);
+            std::vector<float> L ((size_t) (sr * 0.25), 0.0f), R (L.size(), 0.0f);
+            se.render (L.data(), R.data(), 0, (int) L.size());
+            int zc = 0;
+            for (size_t i = 1; i < L.size(); ++i) if (L[i - 1] <= 0.0f && L[i] > 0.0f) ++zc;
+            return zc / 0.25;
+        };
+        const double f60 = freqOf (60), f72 = freqOf (72);
+
+        tr.smp.set (samplerDefs, SamplerP::Mode, Choices::SmpSlice);
+        auto sliceLen = [&] (int note)
+        {
+            SamplerEngine se; se.prepare (sr); se.update (tr);
+            se.noteOn (note, 100);
+            std::vector<float> L ((size_t) sr, 0.0f), R (L.size(), 0.0f);
+            se.render (L.data(), R.data(), 0, (int) L.size());
+            int last = 0;
+            for (int i = 0; i < (int) L.size(); ++i) if (std::abs (L[(size_t) i]) > 1.0e-4f) last = i;
+            return last / sr;
+        };
+        const double s0 = sliceLen (36), s15 = sliceLen (51), s16 = sliceLen (52);
+
+        // par le sequenceur : la piste 4 en SAMPLER joue son clip
+        tr.smp.set (samplerDefs, SamplerP::Mode, Choices::SmpKey);
+        for (int t = 0; t < 3; ++t) pr.tracks[(size_t) t].running.store (false);
+        for (int st = 0; st < 16; st += 4) setStep (tr.clips[0], st, 60 + st, 100, 2);
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        UiEvent e; e.kind = UiEvent::Play; en.push (e);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        double pk = 0.0;
+        for (int k = 0; k < 200; ++k) { b.clear(); en.process (b, m, host); pk = std::max (pk, (double) b.getMagnitude (0, block)); }
+
+        // sauvegarde : le reglage et le type reviennent
+        tr.smp.set (samplerDefs, SamplerP::Gain, 77);
+        Project p2; p2.fromValueTree (pr.toValueTree());
+        const bool saved = p2.tracks[3].type.load() == Choices::TrackSampler && p2.tracks[3].smp.get (SamplerP::Gain) == 77;
+
+        std::printf ("sampler : KEY C4=%.0f Hz (440) C5=%.0f Hz (880) ; SLICE 1=%.3f s 16=%.3f s hors=%.3f s ; sequenceur crete=%.3f ; sauvegarde %s\n",
+                     f60, f72, s0, s15, s16, pk, saved ? "ok" : "ECHEC");
+        const bool oks = std::abs (f60 - 440) < 12 && std::abs (f72 - 880) < 20 && s0 > 0.04 && s0 < 0.08 && s15 > 0.04 && s16 == 0.0
+                      && pk > 0.05 && pk < 1.0 && saved;
+        if (! oks) { ++presetFail; std::printf ("  SAMPLER <-- A VERIFIER\n"); }
     }
 
     // ---------------------------------------------------------- charge processeur : 4 pistes, 8 notes tenues chacune

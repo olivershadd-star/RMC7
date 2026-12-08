@@ -197,6 +197,11 @@ namespace mcr7
         std::array<DrumInst, kDrumInsts> insts;
         std::array<Clip, kClipsPerTrack> clips;
 
+        // SAMPLER : un sample joue au clavier (KEY) ou decoupe sur les 16 pads (SLICE)
+        ParamBlock<SamplerP::Count> smp;
+        std::atomic<SampleData*> smpSample { nullptr };
+        juce::String smpName { "VIDE" };   // thread de l'interface
+
         std::atomic<int>  currentClip { 0 };
         std::atomic<int>  queuedClip  { -1 };   // -1 = rien en attente
         std::atomic<bool> running     { true }; // false = piste arretee
@@ -238,6 +243,7 @@ namespace mcr7
         // Thread de l'interface uniquement
         SampleData* loadSample (const juce::File& file, juce::String& error);
         bool loadDrumSample (int track, int inst, const juce::File& file, juce::String& error, int layer = 0);
+        bool loadSamplerSample (int track, const juce::File& file, juce::String& error);
         void clearDrumSample (int track, int inst, int layer = -1);
         bool loadPcmSample (int track, int partial, const juce::File& file, juce::String& error);
         void loadDefaultKit (int track);
@@ -275,10 +281,12 @@ namespace mcr7
         SampleData* storeSample (std::unique_ptr<SampleData> s);
         SampleData* sampleFromPath (const juce::String& path);
         std::vector<std::unique_ptr<SampleData>> sampleStore; // jamais libere pendant la lecture
+        std::vector<SampleData*> synthCache;                  // sons de batterie de synthese deja fabriques
+        SampleData* synthDrum (int index);
     };
 
     // Kit de base genere par synthese (pas de sons Roland) pour pouvoir jouer tout de suite.
     std::unique_ptr<SampleData> makeSynthDrum (int index, double sampleRate);
     const char* synthDrumName (int index);
-    constexpr int kNumSynthDrums = 32;
+    extern const int kNumSynthDrums;   // DrumSynth.cpp
 }

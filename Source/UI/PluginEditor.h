@@ -29,7 +29,7 @@ namespace mcr7::ui
 
     private:
         enum class PadMode { Clip, Seq, Note, Scatter, Scene };
-        enum class Bank { Sound, Filter, Mod, Fx };
+        enum class Bank { Sound, Env, Filter, Mod, Fx };
 
         // Liaison d'un potentiometre C1-C4 a un parametre
         struct KnobBinding
@@ -52,6 +52,13 @@ namespace mcr7::ui
         int  selTrack() const;
         bool isDrum (int track) const;
         bool isLooper (int track) const;
+        bool isSampler (int track) const;
+        void setTrackType (int track, int type);
+        void showTrackTypeMenu (int track);
+        void openSoundEdit();
+        void openSamplerEdit();
+        void chooseSamplerFile();
+        KnobBinding makeSmpKnob (int param, const juce::String& name);
         Track& track (int t) { return project.tracks[(size_t) t]; }
         Clip& currentClip (int t) { return track (t).clips[(size_t) track (t).currentClip.load()]; }
         int  selInst() const;
@@ -78,6 +85,7 @@ namespace mcr7::ui
 
         // potentiometres
         void bindKnobs();
+        KnobBinding makeMfxTypeKnob();
         KnobBinding makeToneKnob (int param, const juce::String& name);
         KnobBinding makeMixKnob (int param, const juce::String& name);
         KnobBinding makeDrumKnob (int param, const juce::String& name);
@@ -152,7 +160,7 @@ namespace mcr7::ui
         PanelButton btnExit { "EXIT", "TAP" }, btnShift { "SHIFT" };
         std::array<Knob, 4> cKnobs;
         PanelButton btnSound { "SOUND", "EDIT" }, btnFilter { "FILTER", "UTILITY" },
-                    btnMod { "MOD", "MOTION" }, btnFx { "FX", "COPY" };
+                    btnMod { "MOD", "MOTION" }, btnFx { "FX", "COPY" }, btnEnv { "ENV" };
         Knob fxPrm, fxDepth;
         PanelButton btnMfx { "MULTI FX", "EDIT" };
         PanelButton btnDetail { "ECRAN 2" };

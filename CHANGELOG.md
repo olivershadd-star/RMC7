@@ -1,5 +1,23 @@
 # Journal des versions
 
+## v0.11.0 — 2026-12-08
+Batterie refaite, 5 rangees de boutons, type de piste au clic droit, SAMPLER.
+- 20 kits refaits (808, 909, 606, CR-78, TECHNO, BERLIN, DUB TECHNO, MINIMAL, EBM, INDUS, INDUS METAL, RUST, NOISE,
+  ACID, ELECTRO, AMBIENT, LO-FI, GLITCH, DARK TECHNO, HARD TECHNO) et 77 sons de batterie de synthese refaits
+  (808/909 d'apres les circuits, plus de sub qui fait trembler, plus de son etouffe).
+- Meme plan de pads dans tous les kits, comme les kits Roland : 1 BASSE, 2 CLAP, 3 HAT FERME, 4 HAT OUVERT,
+  5 CYMBALE, 6 RIDE/CLAVES, 7 SHAKER, 8 COWBELL ; 9 KICK, 10 SNARE, 11-13 TOMS, 14-16 CONGAS/PERCUS.
+  Le hat ferme coupe le hat ouvert.
+- 5 rangees pour C1-C4 : SOUND (PITCH, GAIN, DRIVE, TONE), ENV (vraie ADSR : ATTACK, DECAY, SUSTAIN, RELEASE),
+  FILTER (TYPE, CUTOFF, RESO, ENV AMOUNT), MOD (PITCH DROP, DROP TIME, PAN, VARIATION), FX (EFFET, son reglage,
+  REVERB, DELAY). Meme logique pour les pistes TONE.
+- ENV AMOUNT s'entend toujours, meme filtre grand ouvert. VARIATION : petit hasard de hauteur et de niveau a chaque coup.
+- Noms lisibles : PENV -> PITCH DROP / DROP TIME, MUTE GRP -> CHOKE GRP (regle par les kits).
+- Clic droit sur une piste dans l'ecran : TONE, DRUM, LOOPER ou SAMPLER.
+- Nouvelle piste SAMPLER : un sample joue au clavier (KEY, Root Key) ou coupe en 4/8/16 tranches sur les pads
+  (SLICE) ; ADSR, filtre, DRIVE, TONE, START/END, LOOP, REVERSE. Samples pris dans Documents/MCR7/Samples
+  et Documents/MCR7/Loops, ou glisses sur la machine.
+
 ## v0.10.0 — 2026-12-08
 Navigation a la souris.
 - Grand ecran unique au centre (les potards gardent leur taille) : les 4 pistes cliquables, des onglets

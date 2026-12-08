@@ -105,6 +105,9 @@ namespace mcr7
         { "mx4src", "Ctrl4 Source", "MATRIX", 0, 6, 0, Fmt::Choice, mxSrc },
         { "mx4dst", "Ctrl4 Dest",   "MATRIX", 0, 12, 0, Fmt::Choice, mxDst },
         { "mx4sns", "Ctrl4 Sens",   "MATRIX", -63, 63, 0, Fmt::Signed },
+        { "susOfs",     "Sustain",      "OFFSET", -63,   63,    0, Fmt::Signed },
+        { "drvOfs",     "Drive",        "OFFSET",   0,  127,    0, Fmt::Number },
+        { "toneOfs",    "Tone",         "OFFSET", -64,   63,    0, Fmt::Signed },
     };
 
     // ------------------------------------------------------------------ partials
@@ -264,28 +267,31 @@ namespace mcr7
 
     const ParamDef drumDefs[DrumP::Count] =
     {
-        { "level",   "Inst Level",  "INST",    0,  127,  100, Fmt::Number },
-        { "pan",     "Inst Pan",    "INST",  -64,   63,    0, Fmt::Pan },
-        { "coarse",  "Coarse Tune", "INST",  -48,   48,    0, Fmt::Signed },
-        { "fine",    "Fine Tune",   "INST",  -50,   50,    0, Fmt::Signed },
-        { "velSens", "Velo Sens",   "INST",    0,  127,  100, Fmt::Number },
-        { "muteGrp", "Mute Grp",    "INST",    0,    8,    0, Fmt::Choice, muteGrps },
-        { "voice",   "Voice",       "INST",    0,    1,    0, Fmt::Choice, voiceModes },
-        { "envMode", "Env Mode",    "INST",    0,    1,    0, Fmt::Choice, envModes },
-        { "penvDpt", "PEnv Depth",  "PENV",  -24,   24,    0, Fmt::Signed },
-        { "penvA",   "PEnv Attack", "PENV",    0, 1023,    0, Fmt::Number },
-        { "penvD",   "PEnv Decay",  "PENV",    0, 1023,  250, Fmt::Number },
+        { "level",   "Gain",        "SOUND",   0,  127,  100, Fmt::Number },
+        { "pan",     "Pan",         "MOD",   -64,   63,    0, Fmt::Pan },
+        { "coarse",  "Pitch",       "SOUND", -48,   48,    0, Fmt::Signed },
+        { "fine",    "Fine Tune",   "SOUND", -50,   50,    0, Fmt::Signed },
+        { "velSens", "Velo Sens",   "SOUND",   0,  127,  100, Fmt::Number },
+        { "muteGrp", "Choke Grp",   "SOUND",   0,    8,    0, Fmt::Choice, muteGrps },
+        { "voice",   "Voice",       "SOUND",   0,    1,    0, Fmt::Choice, voiceModes },
+        { "envMode", "Env Mode",    "ENV",     0,    1,    0, Fmt::Choice, envModes },
+        { "penvDpt", "Pitch Drop",  "MOD",   -24,   24,    0, Fmt::Signed },
+        { "penvA",   "Drop Attack", "MOD",     0, 1023,    0, Fmt::Number },
+        { "penvD",   "Drop Time",   "MOD",     0, 1023,  250, Fmt::Number },
         { "fltType", "Filter Type", "FILTER",  0,    4,    1, Fmt::Choice, fltTypes },
         { "slope",   "Filter Slope","FILTER",  0,    1,    0, Fmt::Choice, slopes },
         { "cutoff",  "Cutoff",      "FILTER",  0, 1023, 1023, Fmt::Number },
         { "reso",    "Resonance",   "FILTER",  0, 1023,    0, Fmt::Number },
-        { "fenvDpt", "FEnv Depth",  "FENV",  -63,   63,    0, Fmt::Signed },
-        { "fenvA",   "FEnv Attack", "FENV",    0, 1023,    0, Fmt::Number },
-        { "fenvD",   "FEnv Decay",  "FENV",    0, 1023,  300, Fmt::Number },
-        { "aenvA",   "AEnv Attack", "AENV",    0, 1023,    0, Fmt::Number },
-        { "aenvD",   "AEnv Decay",  "AENV",    0, 1023, 1023, Fmt::Number },
-        { "aenvS",   "AEnv Sustain","AENV",    0, 1023, 1023, Fmt::Number },
-        { "aenvR",   "AEnv Release","AENV",    0, 1023,  200, Fmt::Number },
+        { "fenvDpt", "Env Amount",  "FILTER", -63,  63,    0, Fmt::Signed },
+        { "fenvA",   "Flt Attack",  "FILTER",  0, 1023,    0, Fmt::Number },
+        { "fenvD",   "Flt Decay",   "FILTER",  0, 1023,  300, Fmt::Number },
+        { "aenvA",   "Attack",      "ENV",     0, 1023,    0, Fmt::Number },
+        { "aenvD",   "Decay",       "ENV",     0, 1023, 1023, Fmt::Number },
+        { "aenvS",   "Sustain",     "ENV",     0, 1023, 1023, Fmt::Number },
+        { "aenvR",   "Release",     "ENV",     0, 1023,  120, Fmt::Number },
+        { "drive",   "Drive",       "SOUND",   0,  127,    0, Fmt::Number },
+        { "tone",    "Tone",        "SOUND", -64,   63,    0, Fmt::Signed },
+        { "variat",  "Variation",   "MOD",     0,  127,    0, Fmt::Number },
     };
 
     const ParamDef layerDefs[LayerP::Count] =
@@ -313,6 +319,39 @@ namespace mcr7
     const char* const arpStyles[]  = { "UP", "DOWN", "UP&DOWN", "RANDOM", "AS PLAYED" };
     const char* const chordNames[] = { "MAJ", "MIN", "7", "m7", "MAJ7", "SUS2", "SUS4", "5TH", "OCT",
                                        "DIM", "AUG", "m9", "ADD9", "6" };
+
+    namespace
+    {
+        const char* const smpModes[]  = { "KEY", "SLICE" };
+        const char* const smpSlices[] = { "4", "8", "16" };
+    }
+
+    const ParamDef samplerDefs[SamplerP::Count] =
+    {
+        { "mode",    "Mode",        "SAMPLE",  0,    1,    0, Fmt::Choice, smpModes },
+        { "root",    "Root Key",    "SAMPLE",  0,  127,   60, Fmt::Note },
+        { "coarse",  "Pitch",       "SOUND", -48,   48,    0, Fmt::Signed },
+        { "fine",    "Fine Tune",   "SOUND", -50,   50,    0, Fmt::Signed },
+        { "gain",    "Gain",        "SOUND",   0,  127,  100, Fmt::Number },
+        { "drive",   "Drive",       "SOUND",   0,  127,    0, Fmt::Number },
+        { "tone",    "Tone",        "SOUND", -64,   63,    0, Fmt::Signed },
+        { "velSens", "Velo Sens",   "SOUND",   0,  127,   80, Fmt::Number },
+        { "pan",     "Pan",         "SOUND", -64,   63,    0, Fmt::Pan },
+        { "start",   "Start",       "SAMPLE",  0, 1000,    0, Fmt::Number },
+        { "end",     "End",         "SAMPLE",  0, 1000, 1000, Fmt::Number },
+        { "loop",    "Loop",        "SAMPLE",  0,    1,    0, Fmt::Choice, offOn },
+        { "reverse", "Reverse",     "SAMPLE",  0,    1,    0, Fmt::Choice, offOn },
+        { "slices",  "Slices",      "SAMPLE",  0,    2,    2, Fmt::Choice, smpSlices },
+        { "aenvA",   "Attack",      "ENV",     0, 1023,    0, Fmt::Number },
+        { "aenvD",   "Decay",       "ENV",     0, 1023, 1023, Fmt::Number },
+        { "aenvS",   "Sustain",     "ENV",     0, 1023, 1023, Fmt::Number },
+        { "aenvR",   "Release",     "ENV",     0, 1023,  250, Fmt::Number },
+        { "fltType", "Filter Type", "FILTER",  0,    4,    1, Fmt::Choice, fltTypes },
+        { "cutoff",  "Cutoff",      "FILTER",  0, 1023, 1023, Fmt::Number },
+        { "reso",    "Resonance",   "FILTER",  0, 1023,    0, Fmt::Number },
+        { "fenvDpt", "Env Amount",  "FILTER", -63,  63,    0, Fmt::Signed },
+        { "fenvD",   "Flt Decay",   "FILTER",  0, 1023,  350, Fmt::Number },
+    };
 
     const ParamDef trackDefs[TrackP::Count] =
     {
