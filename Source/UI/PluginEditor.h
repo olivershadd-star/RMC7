@@ -70,7 +70,7 @@ namespace mcr7::ui
         void exitPressed (bool shift);
         int  padToNote (int pad) const;          // -1 = touche de fonction (OCT-, OCT+, REST/TIE)
         void measurePressed (int dir, bool shift);
-        void stepRecord (int pad);               // enregistrement pas a pas (REC arme, a l'arret)
+        void stepRecord (int pad, bool tie = false);             // enregistrement pas a pas (REC arme, a l'arret)
         void browseSound (int delta, bool category);
         void popup (const juce::String& title, const juce::String& value, int ms = 1100);
         void repaintScreens();
@@ -138,14 +138,14 @@ namespace mcr7::ui
         juce::Component content;   // facade a taille fixe, mise a l'echelle
         static constexpr int kW = 1460;                 // largeur de la facade (format MC-101 : env. 2,4 x plus large que haute)
         static constexpr int kDetailH = 230;            // ecran 2 (optionnel) au-dessus
-        static constexpr int kPanelH = 600;             // facade facon MC-101
+        static constexpr int kPanelH = 790;             // facade facon MC-101, avec un grand ecran
         bool showDetail = false;                        // bouton ECRAN 2
         int curH() const { return kPanelH + (showDetail ? kDetailH : 0); }
         int panelTop() const { return showDetail ? kDetailH : 0; }
         void applyWindowSize (int preferredWidth);
         void toggleDetail();
 
-        Display mainScreen { Display::Mode::Main };
+        Display mainScreen { Display::Mode::Big };
         Display detailScreen { Display::Mode::Detail };
         ValueDial valueDial;
         Knob volumeKnob;
@@ -156,6 +156,8 @@ namespace mcr7::ui
         Knob fxPrm, fxDepth;
         PanelButton btnMfx { "MULTI FX", "EDIT" };
         PanelButton btnDetail { "ECRAN 2" };
+        PanelButton btnValUp { "+" }, btnValDown { "-" }, btnEnter { "ENTER" };
+        PanelButton btnTrackEdit { "EDIT" }, btnMeasEdit { "EDIT" };
         std::array<juce::Slider, kNumTracks> faders;
         std::array<std::unique_ptr<PanelButton>, kNumTracks> trackSel;
         PanelButton btnMeasPrev { "<" }, btnMeasNext { ">" };
@@ -168,8 +170,20 @@ namespace mcr7::ui
         // enregistrement pas a pas
         int stepCursor = 0;
         int lastStepRec = -1;
-        // parcours des sons avec VALUE
-        int browseIndex = -1;
+        // navigateur de sons (banques / sons), pense pour la souris
+        struct BrowserEntry { juce::String name; int preset = -1; juce::String file; };
+        struct BrowserBank { juce::String name; std::vector<BrowserEntry> items; };
+        std::vector<BrowserBank> brBanks;
+        int brBanksType = -1, brBanksTrack = -1;
+        std::array<int, kNumTracks> brView { 0, 0, 0, 0 }, brLoadedBank { -1, -1, -1, -1 }, brLoadedItem { -1, -1, -1, -1 };
+        std::array<int, kNumTracks> brPage { 0, 0, 0, 0 };
+        void rebuildBrowser (bool force = false);
+        void browserLoad (int bank, int item);
+        void browserStep (int what, int delta);
+        void refreshBrowser();
+        // onglets de navigation de l'ecran
+        int navSel = 0;
+        void navigate (int tab);
         juce::StringArray userTones, userKits;
         void scanUserFiles();
 

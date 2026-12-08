@@ -34,6 +34,18 @@ namespace mcr7::ui
         std::array<juce::String, 4> names, values;
     };
 
+    // navigateur de sons : banques a gauche, sons de la banque a droite
+    struct BrowserInfo
+    {
+        juce::String title;
+        std::vector<juce::String> banks;
+        int bank = 0;                      // banque affichee
+        int loadedBank = -1, loadedItem = -1;
+        std::vector<juce::String> items;   // sons de la banque affichee
+        int page = 0;
+        juce::String empty;                // texte quand il n'y a rien a choisir
+    };
+
     struct Chip
     {
         juce::String text;
@@ -43,18 +55,25 @@ namespace mcr7::ui
     class Display : public juce::Component
     {
     public:
-        enum class Mode { Main, Detail };
+        enum class Mode { Main, Detail, Big };
         explicit Display (Mode m) : mode (m) {}
 
         Menu* menu = nullptr;          // nullptr = ecran d'accueil
         HomeInfo home;
         StepEditInfo stepEdit;
         std::vector<Chip> chips;       // cases cliquables (partials, couches...)
+        BrowserInfo browser;
+        std::vector<juce::String> nav;  // onglets de navigation (ecran Big)
+        int navSel = 0;
 
+        int browserItemsPerPage() const { return itemsPerPage; }
         void showPopup (const juce::String& title, const juce::String& value, int ms = 1100);
 
         std::function<void (int)> onTabClicked, onRowClicked, onChipClicked;
         std::function<void (int)> onWheel;
+        std::function<void (int)> onNavClicked, onTrackClicked, onBankClicked, onItemClicked;
+        std::function<void (int what, int delta)> onBrowseStep;   // what : 0 banque, 1 son, 2 page
+        std::function<void (int row, int delta)> onRowValue;      // fleches < > d'un reglage
 
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;
@@ -66,6 +85,9 @@ namespace mcr7::ui
         void paintMainStepEdit (juce::Graphics&, juce::Rectangle<int>);
         void paintDetailHome (juce::Graphics&, juce::Rectangle<int>);
         void paintDetailMenu (juce::Graphics&, juce::Rectangle<int>);
+        void paintBig (juce::Graphics&, juce::Rectangle<int>);
+        void paintBrowser (juce::Graphics&, juce::Rectangle<int>);
+        int itemsPerPage = 1;
         void paintCells (juce::Graphics&, juce::Rectangle<int>, const std::array<juce::String, 4>& names,
                          const std::array<juce::String, 4>& values, int selected);
 
@@ -75,6 +97,9 @@ namespace mcr7::ui
         float wheelAccum = 0.0f;
 
         std::vector<std::pair<int, juce::Rectangle<int>>> tabAreas, rowAreas, chipAreas;
+        std::vector<std::pair<int, juce::Rectangle<int>>> navAreas, trackAreas, bankAreas, itemAreas, stepAreas;
+        struct Arrow { int row, delta; juce::Rectangle<int> r; };
+        std::vector<Arrow> arrowAreas;
         int tabScroll = 0, rowScroll = 0;
 
         juce::Colour ink() const;

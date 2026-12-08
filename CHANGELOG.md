@@ -1,5 +1,17 @@
 # Journal des versions
 
+## v0.10.0 — 2026-12-08
+Navigation a la souris.
+- Grand ecran unique au centre (les potards gardent leur taille) : les 4 pistes cliquables, des onglets
+  (SONS, EDIT SON, CLIP, PISTE, NOTE/ARP, EFFETS, SCATTER, SCENES, REC, PROJET) et le contenu.
+- Navigateur de sons : banques a gauche, sons de la banque a droite, < BANQUE >, < SON >, pages.
+  Plus de molette VALUE pour choisir les sons (elle sautait d'une banque a l'autre et perdait le kit choisi).
+- VALUE devient + / - / ENTER ; chaque reglage d'un menu a ses fleches < >.
+- Chaque fonction SHIFT est un petit bouton a part sous son bouton (EDIT, TAP, WRITE, SETTING, F/L, CLEAR...).
+  EDIT de TRACK SEL et de MEASURE sont aussi des boutons. SHIFT reste disponible.
+- Clic droit = deuxieme fonction (pads compris : editer un pas, memoriser une scene, lier une note).
+- Clavier : fleches, PageUp/PageDown, Entree, Echap, 1-4 pour les pistes.
+
 ## v0.9.0 — 2026-12-07
 Moteur sombre.
 - 4 nouvelles sources par partial : FM (2 operateurs), WAVETABLE (12 tables calculees), STRING (corde, Karplus-Strong)

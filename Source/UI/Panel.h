@@ -48,16 +48,17 @@ namespace mcr7::ui
         juce::String symbol;     // dessin a la place du texte : "play", "rec", "<", ">"
 
         std::function<void (const juce::ModifierKeys&)> onClick;
+        std::function<void()> onSubClick;   // le petit bouton du dessous (ancienne fonction SHIFT)
 
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
 
         static bool blinkPhase;
-        static constexpr int kShiftH = 15;   // hauteur de l'etiquette SHIFT sous le bouton
+        static constexpr int kShiftH = 16;   // hauteur du petit bouton sous le bouton
 
     private:
-        bool down = false;
+        bool down = false, subDown = false;
     };
 
     // ------------------------------------------------------------------ Bouton VALUE (encodeur sans fin)

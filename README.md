@@ -27,32 +27,34 @@ Tu veux juste l'essayer sans Ableton ? Lance **`MCR7.exe`** (application autonom
 
 ## Prise en main en 2 minutes
 
-La façade reprend celle du MC-101, bouton pour bouton, au format de la machine (un rectangle large). La fenêtre s'adapte à la taille de ton écran. Le bouton **ECRAN 2** ajoute au-dessus un grand écran qui montre les 4 pistes et les listes complètes de réglages ; il se retire d'un clic.
+La façade reprend l'agencement du MC-101, au format rectangle, mais elle est pensée pour la **souris et le clavier** : un grand écran au centre, et chaque fonction a son propre bouton (plus besoin de SHIFT).
+
+**Le grand écran**
+- En haut : les **4 pistes**. Clique sur une piste pour la choisir (ou touches **1** à **4**).
+- Dessous : les **onglets** pour aller partout : SONS, EDIT SON, CLIP, PISTE, NOTE/ARP, EFFETS, SCATTER, SCENES, REC, PROJET.
+- **SONS** : à gauche les **banques** (DARK BASS, INDUS, DRONE…, ou les kits pour une piste batterie), à droite les **sons de la banque**. Un clic charge le son. **< BANQUE / BANQUE >** et **< SON / SON >** pour avancer pas à pas (ou les flèches du clavier : gauche/droite = son, haut/bas = banque).
+- Dans un menu : clique sur une section à gauche, puis sur un réglage ; **< >** au bout de la ligne (ou les boutons **+ / -**, ou gauche/droite au clavier) changent la valeur ; un 2e clic ou **ENTER** lance une action.
+
+**Les boutons** : la fonction écrite sous chaque bouton est maintenant **un petit bouton à part** (EDIT, TAP, WRITE, SETTING, F/L…). Le **clic droit** sur un bouton ou un pad fait aussi la deuxième fonction.
 
 | Tu veux… | Fais… |
 | --- | --- |
 | Lancer / arrêter | **▶** (ou barre d'espace). Dans Ableton, le transport d'Ableton pilote la machine. |
-| Choisir une piste | Les 4 boutons **TRACK SEL**. Clic droit = arrêter / relancer la piste. |
-| **Changer de son** | Tourne **VALUE** sur l'écran d'accueil : sons de synthé ou kits selon la piste. **SHIFT + VALUE** saute d'une catégorie à l'autre. |
-| Programmer un rythme | Piste batterie → **SEQ** → pads 1-16 = pas 1-16. **VALUE** choisit l'instrument. |
+| Choisir une piste | Clic sur la piste dans l'écran, ou **TRACK SEL**. Clic droit sur TRACK SEL = arrêter / relancer la piste. |
+| **Changer de son** | Onglet **SONS** : clic sur une banque, puis sur un son. **+ / -** passent au son suivant / précédent. |
+| Programmer un rythme | Piste batterie → **SEQ** → pads 1-16 = pas 1-16. **+ / -** choisissent l'instrument. |
+| Éditer un pas | **Clic droit sur un pad** en mode SEQ → C1-C4 = NOTE / VEL / STA / LEN (ou VEL / STA / MTE / SUB). |
 | Jouer des notes | **NOTE** → clavier imprimé sur les pads (rangée du bas C D E F G A B C, dièses au-dessus, **OCT-** / **OCT+**). |
-| Enregistrer en jouant | **●** puis **▶**, et joue sur les pads ou ton clavier MIDI. |
-| Enregistrer pas à pas | **●** à l'arrêt, mode **NOTE** : chaque pad écrit une note et avance ; **REST/TIE** avance (SHIFT + REST/TIE lie la note). |
-| Changer de clip | **CLIP** → touche un pad. Le changement se fait à la mesure suivante. |
+| Enregistrer pas à pas | **●** à l'arrêt, mode **NOTE** : chaque pad écrit une note et avance ; **REST/TIE** avance (clic droit = lier). |
+| Changer de clip | **CLIP** → clic sur un pad. Le changement se fait à la mesure suivante. |
 | Régler le son | **SOUND / FILTER / MOD / FX** choisissent ce que font les boutons **C1-C4**. |
-| Éditer en profondeur | **SHIFT + SOUND**. Chaque page montre 4 réglages, tournés avec **C1-C4**. **< >** change de page, **SHIFT + < >** change de section. Dans l'écran de détail, clique sur une section ou un réglage. |
-| Éditer un pas | **SHIFT + pad** en mode SEQ → C1-C4 = NOTE / VEL / STA / LEN (ou VEL / STA / MTE / SUB). |
-| SCATTER | **SCATTER** → pads 1-10 = type, **VALUE** = profondeur, pad 16 = OFF. Re-appui sur SCATTER = retour aux pads. |
-| Accords / arpège | **SHIFT + NOTE** → sections CHORD et ARP (piste de synthé choisie). |
-| Jouer une partie du clip | **SHIFT + SEQ** (F/L) → First Step et Last Step. |
-| Scènes | **CLIP** deux fois → pads = scènes. SHIFT + pad mémorise, pad rappelle. SHIFT + CLIP = SCENE CHAIN. |
-| Enregistrer une boucle | Piste LOOPER, **VALUE** = longueur, **REC** puis **▶**. Les WAV vont dans Documents/MCR7/Loops. |
-| Effet global | **MULTI FX** l'allume, **FX PRM** / **FX DEPTH** le pilotent, **SHIFT + MULTI FX** le choisit. |
-| Enregistrer des mouvements | **●** puis **▶**, et tourne C1-C4 (MOTION). **SHIFT + MOD** pour le DESIGNER. |
-| Charger un sample | Glisse un WAV sur un pad (batterie) ou sur la machine (piste de synthé : oscillateur PCM). |
-| Enregistrer le projet | **SHIFT + TEMPO** (WRITE). Le projet est aussi sauvé avec ton set Ableton. |
-
-**SHIFT** se clique une fois puis on clique le bouton voulu (ou on tient la touche Maj). La fonction SHIFT est écrite sous chaque bouton, comme sur la machine.
+| Éditer en profondeur | Onglet **EDIT SON** (ou le petit bouton **EDIT** sous SOUND). |
+| Scènes | **CLIP** deux fois → pads = scènes. Clic = rappeler, clic droit = mémoriser. Onglet **SCENES** pour l'enchaînement. |
+| SCATTER | **SCATTER** → pads 1-10 = type, **+ / -** = profondeur, pad 16 = OFF. |
+| Enregistrer une boucle | Piste LOOPER, **+ / -** = longueur, **REC** puis **▶**. Les WAV vont dans Documents/MCR7/Loops. |
+| Effet global | **MULTI FX** l'allume, **FX PRM** / **FX DEPTH** le pilotent, onglet **EFFETS** pour le choisir. |
+| Charger un sample | Glisse un WAV sur un pad (batterie) ou sur la machine (synthé : oscillateur PCM ; LOOPER : la boucle). |
+| Enregistrer le projet | Petit bouton **WRITE** sous TEMPO. Le projet est aussi sauvé avec ton set Ableton. |
 
 ---
 

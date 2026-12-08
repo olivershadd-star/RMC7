@@ -1,8 +1,9 @@
-## MCR7 v0.9.0 — moteur sombre
+## MCR7 v0.10.0 — navigation à la souris
 
-**Télécharge le fichier `MCR7-v0.9.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.10.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-- **200 sons sombres** en tête de la banque (VALUE, SHIFT + VALUE pour sauter de catégorie) : DARK BASS, INDUS, DRONE, METAL, DIST LEAD, FM DARK, ATMOS, ORGANIC
-- **Nouvelles sources** dans TONE EDIT : FM, WAVETABLE, STRING (corde), METAL (cloche, gong, plaque, tuyau, enclume…), bruits colorés
-- **DRIVE** par partial (SOFT, HARD, FOLD, BIT) et filtres **COMB** et **FORMANT**
-- **4 kits sombres** : INDUS METAL, DARK TECHNO, RUST, NOISE
+- **Grand écran** au centre : clique sur une piste, puis sur un onglet (SONS, EDIT SON, CLIP, PISTE, NOTE/ARP, EFFETS, SCATTER, SCENES, REC, PROJET)
+- **Navigateur de sons** : les banques à gauche, les sons de la banque à droite, un clic charge le son
+- Plus de molette : **+ / - / ENTER**, et des flèches **< >** sur chaque réglage
+- Plus besoin de SHIFT : chaque deuxième fonction a **son propre petit bouton** ; le **clic droit** fait aussi la deuxième fonction
+- Clavier : flèches pour naviguer, Entrée, Échap, 1-4 pour les pistes

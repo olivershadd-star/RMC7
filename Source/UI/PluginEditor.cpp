@@ -100,7 +100,31 @@ namespace mcr7::ui
                 bindKnobs();
                 repaintScreens();
             };
-            scr->onWheel = [this] (int d) { if (menu) { menu->moveRow (-d); bindKnobs(); repaintScreens(); } };
+            scr->onWheel = [this] (int d)
+            {
+                if (menu) { menu->moveRow (-d); bindKnobs(); repaintScreens(); }
+                else browserStep (2, -d);   // molette de la souris sur le navigateur : pages
+            };
+            scr->onRowValue = [this] (int row, int d)
+            {
+                if (! menu) return;
+                menu->row = row;
+                if (auto* it = menu->selected()) if (it->change) it->change (d);
+                bindKnobs();
+                repaintScreens();
+            };
+            scr->onNavClicked   = [this] (int i) { navigate (i); };
+            scr->onTrackClicked = [this] (int t) { selectTrack (t); refreshBrowser(); repaintScreens(); };
+            scr->onBankClicked  = [this] (int b)
+            {
+                const int t = selTrack();
+                brView[(size_t) t] = b;
+                brPage[(size_t) t] = 0;
+                refreshBrowser();
+                repaintScreens();
+            };
+            scr->onItemClicked  = [this] (int i) { browserLoad (brView[(size_t) selTrack()], i); };
+            scr->onBrowseStep   = [this] (int what, int d) { browserStep (what, d); };
             scr->onChipClicked = [this] (int i)
             {
                 if (! menu) return;
@@ -121,6 +145,15 @@ namespace mcr7::ui
         content.addAndMakeVisible (valueDial);
         valueDial.onTurn  = [this] (int d, bool fast) { onValueTurn (d, fast); };
         valueDial.onEnter = [this] { onValueEnter(); };
+
+        // VALUE devient trois boutons : +, -, ENTER
+        for (auto* b : { &btnValUp, &btnValDown, &btnEnter, &btnTrackEdit, &btnMeasEdit })
+            content.addAndMakeVisible (*b);
+        btnValUp.onClick   = [this] (const juce::ModifierKeys& m) { onValueTurn (1, m.isShiftDown()); };
+        btnValDown.onClick = [this] (const juce::ModifierKeys& m) { onValueTurn (-1, m.isShiftDown()); };
+        btnEnter.onClick   = [this] (const juce::ModifierKeys&) { onValueEnter(); };
+        btnTrackEdit.onClick = [this] (const juce::ModifierKeys&) { openTrackSetting (selTrack()); navSel = 3; };
+        btnMeasEdit.onClick  = [this] (const juce::ModifierKeys&) { openClipEdit(); navSel = 2; };
 
         for (auto* b : { &btnExit, &btnShift, &btnSound, &btnFilter, &btnMod, &btnFx, &btnMfx,
                          &btnMeasPrev, &btnMeasNext, &btnProject, &btnTempo, &btnRec, &btnPlay,
@@ -236,7 +269,7 @@ namespace mcr7::ui
             if (padMode == PadMode::Clip)
             {
                 setPadMode (PadMode::Scene);
-                popup ("SCENE", "pad = rappel   SHIFT + pad = memoriser", 1400);
+                popup ("SCENE", "clic = rappeler   clic droit = memoriser", 1400);
             }
             else setPadMode (PadMode::Clip);
         };
@@ -255,7 +288,7 @@ namespace mcr7::ui
             {
                 padModeBeforeScatter = padMode;
                 setPadMode (PadMode::Scatter);
-                popup ("SCATTER", "pads 1-10 : type   VALUE : depth   pad 16 : OFF", 1400);
+                popup ("SCATTER", "pads 1-10 : type   + - : profondeur   pad 16 : OFF", 1400);
             }
         };
 
@@ -364,6 +397,20 @@ namespace mcr7::ui
             pads[(size_t) i] = std::move (pad);
         }
 
+        // la deuxieme fonction de chaque bouton (ancienne fonction SHIFT) a son propre petit bouton
+        for (auto* b : { &btnExit, &btnSound, &btnFilter, &btnMod, &btnFx, &btnMfx, &btnProject, &btnTempo,
+                         &btnRec, &btnClip, &btnSeq, &btnNote, &btnScatter })
+            b->onSubClick = [this, b]
+            {
+                shiftLatched = true;
+                if (b->onClick) b->onClick ({});
+                shiftLatched = false;
+                refreshButtons();
+            };
+
+        mainScreen.navSel = 0;
+        mainScreen.nav = { "SONS", "EDIT SON", "CLIP", "PISTE", "NOTE/ARP", "EFFETS", "SCATTER", "SCENES", "REC", "PROJET" };
+        scanUserFiles();
         heldNotes.fill (-1);
         layoutPanel();
     }
@@ -371,58 +418,65 @@ namespace mcr7::ui
     void MCR7Editor::layoutPanel()
     {
         const int sh = PanelButton::kShiftH + 2;
-        detailScreen.setVisible (showDetail);
-        detailScreen.setBounds (20, 10, kW - 40, kDetailH - 20);
-        btnDetail.lit = showDetail;
+        detailScreen.setVisible (false);
+        btnDetail.setVisible (false);
+        valueDial.setVisible (false);
 
-        const int py = panelTop();   // haut de la facade
+        const int py = 0;        // haut de la facade
+        const int lo = py + 180; // la partie basse (faders, pads...) descend sous le grand ecran
 
-        btnDetail.setBounds (250, py + 12, 96, 24);
-
-        // ---- rangee du haut
+        // ---- en haut a gauche : VOLUME, MULTI FX, FX PRM, FX DEPTH (taille d'origine)
         volumeKnob.setBounds (40, py + 44, 96, 112);
-        btnMfx.setBounds (232, py + 76, 100, 38 + sh);
-        fxPrm.setBounds (360, py + 44, 96, 112);
-        fxDepth.setBounds (476, py + 44, 96, 112);
-        mainScreen.setBounds (600, py + 40, 664, 142);
-        valueDial.setBounds (1292, py + 44, 106, 106);
+        btnMfx.setBounds (160, py + 72, 110, 34 + sh);
+        fxPrm.setBounds (40, py + 196, 96, 112);
+        fxDepth.setBounds (160, py + 196, 96, 112);
+
+        // ---- le grand ecran
+        mainScreen.setBounds (298, py + 34, 976, 330);
+
+        // ---- a droite : VALUE devient + / - / ENTER
+        btnValUp.setBounds (1292, py + 64, 106, 40);
+        btnValDown.setBounds (1292, py + 110, 106, 40);
+        btnEnter.setBounds (1292, py + 156, 106, 36);
+        btnExit.setBounds (1292, py + 214, 106, 38 + sh);
+        btnTempo.setBounds (1292, py + 280, 106, 38 + sh);
 
         // ---- colonne de gauche
-        btnShift.setBounds (36, py + 196, 108, 40);
-        btnProject.setBounds (156, py + 196, 108, 40 + sh);
-        trackSel[0]->setBounds (46, py + 290, 100, 42);
-        trackSel[1]->setBounds (158, py + 290, 100, 42);
-        trackSel[2]->setBounds (46, py + 338, 100, 42);
-        trackSel[3]->setBounds (158, py + 338, 100, 42);
-        btnMeasPrev.setBounds (46, py + 428, 100, 40);
-        btnMeasNext.setBounds (158, py + 428, 100, 40);
-        btnPlay.setBounds (46, py + 506, 100, 52);
-        btnRec.setBounds (158, py + 506, 100, 52 + sh);
+        btnShift.setBounds (36, lo + 196, 108, 40);
+        btnProject.setBounds (156, lo + 196, 108, 40 + sh);
+        btnTrackEdit.setBounds (128, lo + 270, 52, 18);
+        trackSel[0]->setBounds (46, lo + 292, 100, 42);
+        trackSel[1]->setBounds (158, lo + 292, 100, 42);
+        trackSel[2]->setBounds (46, lo + 340, 100, 42);
+        trackSel[3]->setBounds (158, lo + 340, 100, 42);
+        btnMeasEdit.setBounds (128, lo + 408, 52, 18);
+        btnMeasPrev.setBounds (46, lo + 430, 100, 40);
+        btnMeasNext.setBounds (158, lo + 430, 100, 40);
+        btnPlay.setBounds (46, lo + 506, 100, 52);
+        btnRec.setBounds (158, lo + 506, 100, 52 + sh);
 
         // ---- faders
         for (int t = 0; t < kNumTracks; ++t)
-            faders[(size_t) t].setBounds (324 + t * 116, py + 220, 60, 152);
+            faders[(size_t) t].setBounds (324 + t * 116, lo + 220, 60, 152);
 
         // ---- CONTROL
         PanelButton* banks[] = { &btnSound, &btnFilter, &btnMod, &btnFx };
         for (int i = 0; i < 4; ++i)
         {
-            cKnobs[(size_t) i].setBounds (784 + i * 120, py + 218, 92, 100);
-            banks[i]->setBounds (787 + i * 120, py + 322, 86, 34 + sh);
+            cKnobs[(size_t) i].setBounds (784 + i * 120, lo + 218, 92, 100);
+            banks[i]->setBounds (787 + i * 120, lo + 322, 86, 34 + sh);
         }
 
-        // ---- colonne de droite
-        btnExit.setBounds (1292, py + 196, 106, 38 + sh);
-        btnTempo.setBounds (1292, py + 256, 106, 38 + sh);
-        btnClip.setBounds (1292, py + 336, 106, 34 + sh);
-        btnSeq.setBounds (1292, py + 390, 106, 34 + sh);
-        btnNote.setBounds (1292, py + 444, 106, 34 + sh);
-        btnScatter.setBounds (1292, py + 498, 106, 34 + sh);
+        // ---- colonne de droite (PAD)
+        btnClip.setBounds (1292, lo + 336, 106, 34 + sh);
+        btnSeq.setBounds (1292, lo + 390, 106, 34 + sh);
+        btnNote.setBounds (1292, lo + 444, 106, 34 + sh);
+        btnScatter.setBounds (1292, lo + 498, 106, 34 + sh);
 
         // ---- pads : 2 rangees de 8
         const int px = 300, step = 121, ps = 113;
         for (int i = 0; i < kNumPads; ++i)
-            pads[(size_t) i]->setBounds (px + (i % 8) * step, py + (i < 8 ? 390 : 492), ps, 96);
+            pads[(size_t) i]->setBounds (px + (i % 8) * step, lo + (i < 8 ? 390 : 492), ps, 96);
     }
 
     void MCR7Editor::paint (juce::Graphics& g)
@@ -432,15 +486,9 @@ namespace mcr7::ui
         juce::Graphics::ScopedSaveState s (g);
         g.addTransform (content.getTransform());
 
-        // ---- bandeau de l'ecran 2 (ajout ANKS au-dessus de la machine, optionnel)
-        if (showDetail)
-        {
-            g.setColour (juce::Colour (0xff1e2023));
-            g.fillRoundedRectangle (juce::Rectangle<float> (8.0f, 4.0f, (float) kW - 16.0f, (float) kDetailH - 8.0f), 10.0f);
-        }
-
         // ---- facade
-        const float py = (float) panelTop();
+        const float py = 0.0f;
+        const float lo = 180.0f;
         auto face = juce::Rectangle<float> (8.0f, py + 4.0f, (float) kW - 16.0f, (float) kPanelH - 12.0f);
         g.setColour (juce::Colours::black.withAlpha (0.6f));
         g.fillRoundedRectangle (face.translated (0.0f, 4.0f), 14.0f);
@@ -453,21 +501,21 @@ namespace mcr7::ui
 
         // marque
         g.setColour (print);
-        g.setFont (panelFont (24.0f, true));
-        g.drawText ("ANKS Labs", 40, (int) py + 10, 200, 30, juce::Justification::centredLeft);
-        g.setFont (panelFont (13.0f, true));
-        g.drawText ("GROOVEBOX", 1030, (int) py + 12, 130, 26, juce::Justification::centredRight);
-        g.setFont (panelFont (28.0f, true));
-        g.drawText ("MCR7", 1168, (int) py + 6, 120, 34, juce::Justification::centredLeft);
-        g.setFont (panelFont (11.0f, true));
+        g.setFont (panelFont (22.0f, true));
+        g.drawText ("ANKS Labs", 40, (int) py + 8, 220, 28, juce::Justification::centredLeft);
+        g.setFont (panelFont (12.0f, true));
+        g.drawText ("GROOVEBOX", 1286, (int) py + 6, 120, 16, juce::Justification::centredLeft);
+        g.setFont (panelFont (22.0f, true));
+        g.drawText ("MCR7", 1286, (int) py + 20, 80, 26, juce::Justification::centredLeft);
+        g.setFont (panelFont (10.0f, true));
         g.setColour (printDim);
-        g.drawText ("v" + juce::String (versionString()), 1300, (int) py + 16, 90, 18, juce::Justification::centredLeft);
+        g.drawText ("v" + juce::String (versionString()), 1366, (int) py + 26, 50, 18, juce::Justification::centredLeft);
         g.setColour (print);
-        g.setFont (panelFont (13.0f, true));
-        g.drawText ("VALUE", 1292, (int) py + 154, 106, 18, juce::Justification::centred);
+        g.setFont (panelFont (12.0f, true));
+        g.drawText ("VALUE", 1292, (int) py + 46, 106, 16, juce::Justification::centred);
 
-        // titres de groupes, avec la fonction SHIFT dessous comme sur la machine
-        auto groupTitle = [&] (const juce::String& text, int x, int y, int w, const juce::String& shiftText = {})
+        // titres de groupes
+        auto groupTitle = [&] (const juce::String& text, int x, int y, int w)
         {
             g.setColour (print);
             g.setFont (panelFont (13.0f, true));
@@ -476,18 +524,9 @@ namespace mcr7::ui
             g.drawLine ((float) x + (float) w / 2.0f + 50.0f, (float) y + 8.0f, (float) (x + w), (float) y + 8.0f, 1.2f);
             g.drawLine ((float) x, (float) y + 8.0f, (float) x, (float) y + 16.0f, 1.2f);
             g.drawLine ((float) (x + w), (float) y + 8.0f, (float) (x + w), (float) y + 16.0f, 1.2f);
-            if (shiftText.isNotEmpty())
-            {
-                auto box = juce::Rectangle<float> ((float) x + (float) w / 2.0f - 26.0f, (float) y + 17.0f, 52.0f, 13.0f);
-                g.setColour (juce::Colour (0xff6c6e72));
-                g.drawRoundedRectangle (box, 2.0f, 1.0f);
-                g.setColour (juce::Colour (0xffb7b9bd));
-                g.setFont (panelFont (9.5f, true));
-                g.drawText (shiftText, box, juce::Justification::centred);
-            }
         };
-        groupTitle ("TRACK SEL", 40, (int) py + 256, 228, "EDIT");
-        groupTitle ("MEASURE", 40, (int) py + 394, 228, "EDIT");
+        groupTitle ("TRACK SEL", 40, (int) lo + 252, 228);
+        groupTitle ("MEASURE", 40, (int) lo + 390, 228);
 
         // LED de mesure (4)
         const int pages = numPages (selTrack());
@@ -496,13 +535,13 @@ namespace mcr7::ui
             const bool on = (padMode == PadMode::Seq && i == page) || (padMode != PadMode::Seq && i < pages && engine.playing.load()
                             && (int) std::floor (engine.position.load() / 4.0) % juce::jmax (1, pages) == i);
             g.setColour (on ? juce::Colour (0xffff4136) : juce::Colour (0xff3a3b3d));
-            g.fillEllipse (92.0f + (float) i * 40.0f, py + 482.0f, 9.0f, 9.0f);
+            g.fillEllipse (92.0f + (float) i * 40.0f, lo + 484.0f, 9.0f, 9.0f);
         }
 
         // en-tetes des pistes 1-4 et CONTROL
         for (int t = 0; t < kNumTracks; ++t)
         {
-            auto b = juce::Rectangle<float> (304.0f + (float) t * 116.0f, py + 196.0f, 100.0f, 18.0f);
+            auto b = juce::Rectangle<float> (304.0f + (float) t * 116.0f, lo + 196.0f, 100.0f, 18.0f);
             g.setColour (juce::Colour (0xffc9cacc));
             g.fillRect (b);
             g.setColour (juce::Colours::black);
@@ -510,7 +549,7 @@ namespace mcr7::ui
             g.drawText (juce::String (t + 1), b, juce::Justification::centred);
         }
         {
-            auto b = juce::Rectangle<float> (780.0f, py + 196.0f, 476.0f, 18.0f);
+            auto b = juce::Rectangle<float> (780.0f, lo + 196.0f, 476.0f, 18.0f);
             g.setColour (juce::Colour (0xffc9cacc));
             g.fillRect (b);
             g.setColour (juce::Colours::black);
@@ -519,18 +558,18 @@ namespace mcr7::ui
 
         // cadre de la zone des pads
         g.setColour (print);
-        g.drawLine (290.0f, py + 196.0f, 290.0f, py + 588.0f, 1.5f);
-        g.drawLine (1270.0f, py + 196.0f, 1270.0f, py + 588.0f, 1.5f);
-        g.drawLine (770.0f, py + 196.0f, 770.0f, py + 376.0f, 1.0f);
+        g.drawLine (290.0f, lo + 196.0f, 290.0f, lo + 588.0f, 1.5f);
+        g.drawLine (1270.0f, lo + 196.0f, 1270.0f, lo + 588.0f, 1.5f);
+        g.drawLine (770.0f, lo + 196.0f, 770.0f, lo + 376.0f, 1.0f);
         for (int t = 1; t < kNumTracks; ++t)
-            g.drawLine (298.0f + (float) t * 116.0f, py + 218.0f, 298.0f + (float) t * 116.0f, py + 372.0f, 0.6f);
+            g.drawLine (298.0f + (float) t * 116.0f, lo + 218.0f, 298.0f + (float) t * 116.0f, lo + 372.0f, 0.6f);
 
         // groupe PAD (crochet)
         g.setFont (panelFont (13.0f, true));
-        g.drawText ("PAD", 1292, (int) py + 314, 106, 16, juce::Justification::centred);
-        g.drawLine (1286.0f, py + 322.0f, 1318.0f, py + 322.0f, 1.2f);
-        g.drawLine (1372.0f, py + 322.0f, 1408.0f, py + 322.0f, 1.2f);
-        g.drawLine (1408.0f, py + 322.0f, 1408.0f, py + 552.0f, 1.2f);
+        g.drawText ("PAD", 1292, (int) (lo + 314), 106, 16, juce::Justification::centred);
+        g.drawLine (1286.0f, lo + 322.0f, 1318.0f, lo + 322.0f, 1.2f);
+        g.drawLine (1372.0f, lo + 322.0f, 1408.0f, lo + 322.0f, 1.2f);
+        g.drawLine (1408.0f, lo + 322.0f, 1408.0f, lo + 552.0f, 1.2f);
     }
 
     void MCR7Editor::popup (const juce::String& title, const juce::String& value, int ms)
@@ -560,7 +599,8 @@ namespace mcr7::ui
 
     bool MCR7Editor::consumeShift (const juce::ModifierKeys& mods)
     {
-        const bool s = shiftLatched || mods.isShiftDown();
+        // SHIFT : le bouton SHIFT, la touche Maj, ou le clic droit
+        const bool s = shiftLatched || mods.isShiftDown() || mods.isPopupMenu();
         if (shiftLatched)
         {
             shiftLatched = false;
@@ -636,7 +676,7 @@ namespace mcr7::ui
         popup ("MEASURE", juce::String (page + 1) + " / " + juce::String (numPages (selTrack())), 700);
     }
 
-    void MCR7Editor::stepRecord (int pad)
+    void MCR7Editor::stepRecord (int pad, bool tie)
     {
         const int t = selTrack();
         auto& clip = currentClip (t);
@@ -645,7 +685,7 @@ namespace mcr7::ui
 
         if (pad == 3)   // REST/TIE
         {
-            if (lastStepRec >= 0 && shiftLatched)
+            if (lastStepRec >= 0 && (tie || shiftLatched))
             {
                 // TIE : allonge la note precedente d'un pas
                 auto& s = clip.tone[(size_t) lastStepRec];
@@ -737,6 +777,190 @@ namespace mcr7::ui
         bindKnobs();
     }
 
+    // ===================================================================== navigateur de sons
+    void MCR7Editor::rebuildBrowser (bool force)
+    {
+        const int t = selTrack();
+        const int type = track (t).type.load();
+        if (! force && type == brBanksType && t == brBanksTrack) return;
+        if (brBanksType == -1) scanUserFiles();   // reconstruction demandee : relit aussi tes fichiers
+        brBanksType = type;
+        brBanksTrack = t;
+        brBanks.clear();
+
+        if (type == Choices::TrackDrum)
+        {
+            BrowserBank ks { "KITS ANKS", {} };
+            for (int i = 0; i < numKitPresets(); ++i) ks.items.push_back ({ kitPresetName (i), i, {} });
+            brBanks.push_back (std::move (ks));
+            if (! userKits.isEmpty())
+            {
+                BrowserBank mk { "MES KITS", {} };
+                for (auto& f : userKits) mk.items.push_back ({ juce::File (f).getFileNameWithoutExtension().toUpperCase(), -1, f });
+                brBanks.push_back (std::move (mk));
+            }
+        }
+        else if (type == Choices::TrackLooper)
+        {
+            BrowserBank lb { "BOUCLES", {} };
+            for (const auto& f : userFolder ("Loops").findChildFiles (juce::File::findFiles, false, "*.wav;*.aif;*.aiff;*.flac"))
+                lb.items.push_back ({ f.getFileNameWithoutExtension().toUpperCase(), -1, f.getFullPathName() });
+            std::sort (lb.items.begin(), lb.items.end(), [] (const BrowserEntry& x, const BrowserEntry& y) { return x.name < y.name; });
+            if (! lb.items.empty()) brBanks.push_back (std::move (lb));
+        }
+        else
+        {
+            // une banque par categorie, dans l'ordre de la banque ANKS
+            for (int i = 0; i < numTonePresets(); ++i)
+            {
+                const juce::String cat (tonePresetCategory (i));
+                if (brBanks.empty() || brBanks.back().name != cat) brBanks.push_back ({ cat, {} });
+                brBanks.back().items.push_back ({ tonePresetName (i), i, {} });
+            }
+            if (! userTones.isEmpty())
+            {
+                BrowserBank mt { "MES SONS", {} };
+                for (auto& f : userTones) mt.items.push_back ({ juce::File (f).getFileNameWithoutExtension().toUpperCase(), -1, f });
+                brBanks.push_back (std::move (mt));
+            }
+        }
+
+        // retrouve le son actuel de la piste dans les banques
+        const auto curName = type == Choices::TrackDrum ? track (t).kitName : track (t).tone.name;
+        const int lb = brLoadedBank[(size_t) t], li = brLoadedItem[(size_t) t];
+        const bool stillValid = juce::isPositiveAndBelow (lb, (int) brBanks.size())
+                             && juce::isPositiveAndBelow (li, (int) brBanks[(size_t) lb].items.size())
+                             && brBanks[(size_t) lb].items[(size_t) li].name == curName;
+        if (! stillValid)
+        {
+            brLoadedBank[(size_t) t] = brLoadedItem[(size_t) t] = -1;
+            for (int b = 0; b < (int) brBanks.size() && brLoadedBank[(size_t) t] < 0; ++b)
+                for (int i = 0; i < (int) brBanks[(size_t) b].items.size(); ++i)
+                    if (brBanks[(size_t) b].items[(size_t) i].name == curName)
+                    {
+                        brLoadedBank[(size_t) t] = b;
+                        brLoadedItem[(size_t) t] = i;
+                        break;
+                    }
+            if (brLoadedBank[(size_t) t] >= 0) brView[(size_t) t] = brLoadedBank[(size_t) t];
+        }
+        brView[(size_t) t] = juce::jlimit (0, juce::jmax (0, (int) brBanks.size() - 1), brView[(size_t) t]);
+    }
+
+    void MCR7Editor::browserLoad (int b, int i)
+    {
+        const int t = selTrack();
+        rebuildBrowser();
+        if (! juce::isPositiveAndBelow (b, (int) brBanks.size())) return;
+        auto& bank = brBanks[(size_t) b];
+        if (! juce::isPositiveAndBelow (i, (int) bank.items.size())) return;
+        const auto& en = bank.items[(size_t) i];
+        auto& tr = track (t);
+
+        if (tr.type.load() == Choices::TrackDrum)
+        {
+            if (en.preset >= 0) applyKitPreset (project, t, en.preset);
+            else project.loadKit (t, juce::File (en.file));
+            tr.kitName = en.name;
+        }
+        else if (tr.type.load() == Choices::TrackLooper)
+        {
+            juce::String err;
+            const int c = tr.currentClip.load();
+            if (! project.loadLoop (t, c, juce::File (en.file), err)) { popup ("ERREUR", err, 1400); return; }
+        }
+        else
+        {
+            if (en.preset >= 0) applyTonePreset (tr.tone, en.preset);
+            else project.loadTone (t, juce::File (en.file));
+            tr.tone.name = en.name;
+        }
+
+        brLoadedBank[(size_t) t] = b;
+        brLoadedItem[(size_t) t] = i;
+        brView[(size_t) t] = b;
+        bindKnobs();
+        refreshBrowser();
+        repaintScreens();
+    }
+
+    void MCR7Editor::browserStep (int what, int delta)
+    {
+        const int t = selTrack();
+        rebuildBrowser();
+        if (brBanks.empty()) return;
+        const int nb = (int) brBanks.size();
+        auto& view = brView[(size_t) t];
+
+        if (what == 0)
+        {
+            // banque precedente / suivante (on regarde, on ne charge pas)
+            view = (view + delta + nb) % nb;
+            brPage[(size_t) t] = 0;
+        }
+        else if (what == 1)
+        {
+            // son precedent / suivant dans la banque affichee
+            const int n = (int) brBanks[(size_t) view].items.size();
+            if (n == 0) return;
+            int i = brLoadedBank[(size_t) t] == view ? brLoadedItem[(size_t) t] + delta : (delta > 0 ? 0 : n - 1);
+            i = (i + n) % n;
+            browserLoad (view, i);
+            brPage[(size_t) t] = i / juce::jmax (1, mainScreen.browserItemsPerPage());   // la page suit le son
+            refreshBrowser();
+            repaintScreens();
+            return;
+        }
+        else
+            brPage[(size_t) t] = juce::jmax (0, brPage[(size_t) t] + delta);
+
+        refreshBrowser();
+        repaintScreens();
+    }
+
+    void MCR7Editor::refreshBrowser()
+    {
+        const int t = selTrack();
+        rebuildBrowser();
+        auto& bi = mainScreen.browser;
+        const int type = track (t).type.load();
+        bi.title = juce::String (type == Choices::TrackDrum ? "KITS" : type == Choices::TrackLooper ? "BOUCLES" : "SONS")
+                 + "  -  PISTE " + juce::String (t + 1);
+        bi.banks.clear();
+        for (auto& b : brBanks) bi.banks.push_back (b.name + " " + juce::String ((int) b.items.size()));
+        bi.bank = brView[(size_t) t];
+        bi.loadedBank = brLoadedBank[(size_t) t];
+        bi.loadedItem = brLoadedItem[(size_t) t];
+        bi.items.clear();
+        if (juce::isPositiveAndBelow (bi.bank, (int) brBanks.size()))
+            for (auto& e : brBanks[(size_t) bi.bank].items) bi.items.push_back (e.name);
+        bi.page = brPage[(size_t) t];
+        // la page suit le son charge quand on navigue avec < SON >
+        bi.empty = type == Choices::TrackLooper ? "Aucune boucle dans Documents/MCR7/Loops.\nEnregistre une boucle (REC) ou glisse un WAV sur la machine."
+                                                : "Rien a choisir";
+    }
+
+    void MCR7Editor::navigate (int tab)
+    {
+        const int t = selTrack();
+        if (tab == 0) { closeMenu(); navSel = 0; refreshBrowser(); repaintScreens(); return; }
+        switch (tab)
+        {
+            case 1: if (isLooper (t)) openLooperEdit(); else if (isDrum (t)) openKitEdit(); else openToneEdit(); break;
+            case 2: if (padMode == PadMode::Scene) openSceneEdit(); else openClipEdit(); break;
+            case 3: openTrackSetting (t); break;
+            case 4: openNoteSetting(); break;
+            case 5: openFxEdit(); break;
+            case 6: openScatterEdit(); break;
+            case 7: openSceneEdit(); break;
+            case 8: openRecSetting(); break;
+            case 9: openProjectMenu(); break;
+            default: break;
+        }
+        navSel = tab;
+        repaintScreens();
+    }
+
     // ===================================================================== pads
     void MCR7Editor::onPadPress (int pad, const juce::ModifierKeys& mods)
     {
@@ -766,7 +990,7 @@ namespace mcr7::ui
                 engine.push (e);
                 popup ("SCENE " + juce::String (pad + 1), engine.playing.load() ? "a la mesure suivante" : "RAPPELEE", 800);
             }
-            else popup ("SCENE " + juce::String (pad + 1), "vide : SHIFT + pad pour memoriser", 1200);
+            else popup ("SCENE " + juce::String (pad + 1), "vide : clic droit pour memoriser", 1200);
             return;
         }
 
@@ -898,7 +1122,7 @@ namespace mcr7::ui
             }
             const bool stepRec = engine.recArmed.load() && ! engine.playing.load();
             if (stepRec)
-                stepRecord (pad);
+                stepRecord (pad, shift);
             if (pad == 3)
             {
                 if (! stepRec) popup ("REST/TIE", "REC a l'arret = pas a pas", 900);
@@ -977,9 +1201,9 @@ namespace mcr7::ui
             return;
         }
 
-        // ecran d'accueil : VALUE choisit le son (ou le kit) de la piste, SHIFT + VALUE saute de categorie
+        // ecran d'accueil : + / - passent au son suivant / precedent de la banque
         if (shiftLatched) { shiftLatched = false; refreshButtons(); }
-        browseSound (delta, shiftHeld);
+        browserStep (shiftHeld ? 0 : 1, delta);
     }
 
     void MCR7Editor::onValueEnter()
@@ -1025,6 +1249,29 @@ namespace mcr7::ui
     {
         if (k == juce::KeyPress::spaceKey)   { btnPlay.onClick ({}); return true; }
         if (k == juce::KeyPress::escapeKey)  { exitPressed (false); return true; }
+
+        const int code = k.getKeyCode();
+        if (menu)
+        {
+            // dans un menu : haut/bas = reglage, gauche/droite = valeur, PageUp/PageDown = section, Entree = action
+            if (code == juce::KeyPress::upKey)    { menu->moveRow (-1); bindKnobs(); repaintScreens(); return true; }
+            if (code == juce::KeyPress::downKey)  { menu->moveRow (1);  bindKnobs(); repaintScreens(); return true; }
+            if (code == juce::KeyPress::leftKey)  { onValueTurn (-1, k.getModifiers().isShiftDown()); return true; }
+            if (code == juce::KeyPress::rightKey) { onValueTurn (1,  k.getModifiers().isShiftDown()); return true; }
+            if (code == juce::KeyPress::pageUpKey)   { menu->setTab (menu->tab - 1); bindKnobs(); repaintScreens(); return true; }
+            if (code == juce::KeyPress::pageDownKey) { menu->setTab (menu->tab + 1); bindKnobs(); repaintScreens(); return true; }
+            if (code == juce::KeyPress::returnKey)   { onValueEnter(); return true; }
+            return false;
+        }
+        // navigateur : gauche/droite = son, haut/bas = banque, PageUp/PageDown = page
+        if (code == juce::KeyPress::leftKey)     { browserStep (1, -1); return true; }
+        if (code == juce::KeyPress::rightKey)    { browserStep (1, 1);  return true; }
+        if (code == juce::KeyPress::upKey)       { browserStep (0, -1); return true; }
+        if (code == juce::KeyPress::downKey)     { browserStep (0, 1);  return true; }
+        if (code == juce::KeyPress::pageUpKey)   { browserStep (2, -1); return true; }
+        if (code == juce::KeyPress::pageDownKey) { browserStep (2, 1);  return true; }
+        // 1-4 : choisir la piste
+        if (code >= '1' && code <= '4') { selectTrack (code - '1'); refreshBrowser(); repaintScreens(); return true; }
         return false;
     }
 
@@ -1351,7 +1598,7 @@ namespace mcr7::ui
         repaintScreens();
         {
             const float sc = (float) getWidth() / (float) kW;   // LED de mesure
-            repaint ((int) (80 * sc), (int) ((panelTop() + 470) * sc), (int) (180 * sc), (int) (30 * sc));
+            repaint ((int) (80 * sc), (int) ((180 + 474) * sc), (int) (180 * sc), (int) (30 * sc));
         }
     }
 
@@ -1529,6 +1776,8 @@ namespace mcr7::ui
 
     void MCR7Editor::refreshHome()
     {
+        mainScreen.navSel = navSel;
+        if (! menu) refreshBrowser();
         auto& h = mainScreen.home;
         h.project = project.name;
         h.tempo = (proc.hasHostTransport() ? "HOST " : "") + juce::String (engine.currentBpm.load(), 1) + " BPM";
@@ -1618,7 +1867,7 @@ namespace mcr7::ui
         h.measure = page;
         h.measures = numPages (t);
         if (engine.recArmed.load() && ! engine.playing.load() && padMode == PadMode::Note && ! isDrum (t))
-            h.mode = "STEP REC  pas " + juce::String (stepCursor + 1) + "/" + juce::String (clipLength (t)) + "   (REST/TIE : avancer, SHIFT+REST/TIE : lier)";
+            h.mode = "STEP REC  pas " + juce::String (stepCursor + 1) + "/" + juce::String (clipLength (t)) + "   (REST/TIE : avancer, clic droit : lier)";
 
         for (int tt = 0; tt < kNumTracks; ++tt)
         {
@@ -1686,6 +1935,15 @@ namespace mcr7::ui
         }
         menu = std::move (m);
         menuReopen = std::move (reopen);
+        {
+            // l'onglet de l'ecran suit le menu ouvert, quelle que soit la facon de l'ouvrir
+            struct T { const char* prefix; int tab; };
+            static const T map[] = { { "TONE EDIT", 1 }, { "KIT EDIT", 1 }, { "LOOPER EDIT", 1 }, { "CLIP EDIT", 2 },
+                                     { "FIRST/LAST", 2 }, { "TRACK SETTING", 3 }, { "NOTE MODE", 4 }, { "FX EDIT", 5 },
+                                     { "SCATTER", 6 }, { "SCENE", 7 }, { "RECORDING", 8 }, { "PROJECT", 9 }, { "TEMPO", 9 } };
+            navSel = -1;
+            for (auto& e : map) if (menu->title.startsWith (e.prefix)) navSel = e.tab;
+        }
         mainScreen.menu = detailScreen.menu = menu.get();
         refreshChips();
         bindKnobs();
@@ -1694,6 +1952,7 @@ namespace mcr7::ui
 
     void MCR7Editor::closeMenu()
     {
+        navSel = 0;
         menu.reset();
         menuReopen = nullptr;
         mainScreen.menu = detailScreen.menu = nullptr;
@@ -2177,7 +2436,7 @@ namespace mcr7::ui
         {
             return juce::String (proc.hasHostTransport() ? "tempo de l'hote" : "tempo du projet");
         }));
-        tab.items.push_back (actionItem ("TAP (ou SHIFT + EXIT)", [this] { tapTempo(); }));
+        tab.items.push_back (actionItem ("TAP (ou bouton TAP sous EXIT)", [this] { tapTempo(); }));
         m->tabs.push_back (std::move (tab));
         openMenu (std::move (m), nullptr);
     }
@@ -2502,6 +2761,7 @@ namespace mcr7::ui
             UiEvent e; e.kind = UiEvent::QueueClip; e.track = (int8_t) t; e.a = (int16_t) c;
             engine.push (e);
         }
+        brBanksType = -1;   // la boucle apparait dans le navigateur
         popup ("LOOP ENREGISTREE", saved ? file.getFileName().substring (0, 28) : juce::String ("(non sauvee sur le disque)"), 1800);
     }
 
@@ -2607,6 +2867,7 @@ namespace mcr7::ui
             f = f.withFileExtension ("mcr7tone");
             track (t).tone.name = f.getFileNameWithoutExtension().toUpperCase().substring (0, 16);
             popup ("SAVE TONE", project.saveTone (t, f) ? "ENREGISTRE" : "ECHEC", 1300);
+            brBanksType = -1;   // le son apparait dans MES SONS
         });
     }
 
@@ -2638,6 +2899,7 @@ namespace mcr7::ui
             f = f.withFileExtension ("mcr7kit");
             track (t).kitName = f.getFileNameWithoutExtension().toUpperCase().substring (0, 16);
             popup ("SAVE KIT", project.saveKit (t, f) ? "ENREGISTRE" : "ECHEC", 1300);
+            brBanksType = -1;   // le kit apparait dans MES KITS
         });
     }
 

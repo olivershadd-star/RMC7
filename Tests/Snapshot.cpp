@@ -73,6 +73,11 @@ int main()
     std::printf ("pads=%d\n", (int) pads.size());
 
     snap (*ed, "1_home");
+    findDisplay (*ed)->onTrackClicked (1);
+    findDisplay (*ed)->onBankClicked (1);
+    findDisplay (*ed)->onItemClicked (2);
+    snap (*ed, "1b_browser");
+    findDisplay (*ed)->onTrackClicked (0);
 
     // SEQ sur la batterie : kick sur 1 5 9 13
     click (*ed, "SEQ");

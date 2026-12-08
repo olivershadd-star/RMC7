@@ -132,20 +132,30 @@ namespace mcr7::ui
             g.drawFittedText (label, body.reduced (3.0f).toNearestInt(), juce::Justification::centred, 1);
         }
 
-        // fonction SHIFT, dans un petit cadre sous le bouton
+        // deuxieme fonction : un petit bouton a part, sous le bouton
         if (shiftLabel.isNotEmpty())
         {
-            auto s = r.removeFromBottom ((float) kShiftH).reduced (4.0f, 1.0f);
-            g.setColour (juce::Colour (0xff6c6e72));
-            g.drawRoundedRectangle (s, 2.0f, 1.0f);
-            g.setColour (juce::Colour (0xffb7b9bd));
-            g.setFont (panelFont (9.5f, true));
+            auto s = r.removeFromBottom ((float) kShiftH).reduced (3.0f, 0.5f);
+            auto sf = juce::Colour (subDown ? 0xff55585d : 0xff3a3c40);
+            g.setGradientFill (juce::ColourGradient (sf.brighter (0.1f), s.getX(), s.getY(), sf.darker (0.25f), s.getX(), s.getBottom(), false));
+            g.fillRoundedRectangle (s, 3.0f);
+            g.setColour (juce::Colour (0xff0e0f10));
+            g.drawRoundedRectangle (s, 3.0f, 1.0f);
+            g.setColour (juce::Colour (0xffd2d4d8));
+            g.setFont (panelFont (10.0f, true));
             g.drawFittedText (shiftLabel, s.toNearestInt(), juce::Justification::centred, 1);
         }
     }
 
     void PanelButton::mouseDown (const juce::MouseEvent& e)
     {
+        if (shiftLabel.isNotEmpty() && e.y >= getHeight() - kShiftH - 1)
+        {
+            subDown = true;
+            repaint();
+            if (onSubClick) onSubClick();
+            return;
+        }
         down = true;
         repaint();
         if (onClick) onClick (e.mods);
@@ -153,7 +163,7 @@ namespace mcr7::ui
 
     void PanelButton::mouseUp (const juce::MouseEvent&)
     {
-        down = false;
+        down = subDown = false;
         repaint();
     }
 
