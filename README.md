@@ -138,3 +138,9 @@ Une nouvelle version publiée = changer le numéro dans `CMakeLists.txt` et pous
 
 Code sous licence **AGPL-3.0** (le framework JUCE utilisé est distribué sous cette licence pour les projets libres).
 MCR7 n'est ni affilié à Roland ni approuvé par Roland. Les noms de fabricants servent uniquement à décrire l'inspiration.
+
+## Attribution / Paternité
+
+**Aniki Shad / ANKS Labs — RMC7.** Si vous réutilisez les contributions originales d'ANKS Labs lorsque la licence le permet, merci de citer leur auteur et [le projet source](https://github.com/olivershadd-star/RMC7). Respectez les licences et crédits des tiers. Cette mention ne change pas la licence du dépôt.
+
+If you reuse original ANKS Labs contributions where permitted, please credit **Aniki Shad / ANKS Labs** and link to the original project. Preserve third-party notices and applicable licences. This notice does not grant additional rights or change the project's licence.
