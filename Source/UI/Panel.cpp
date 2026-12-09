@@ -120,6 +120,18 @@ namespace mcr7::ui
             p.addTriangle (c.x - 6.0f, c.y - 8.0f, c.x - 6.0f, c.y + 8.0f, c.x + 8.0f, c.y);
             g.fillPath (p);
         }
+        else if (symbol == "up" || symbol == "down" || symbol == "left" || symbol == "right")
+        {
+            // fleches de navigation
+            juce::Path p;
+            const auto c = body.getCentre();
+            const float s = 7.0f;
+            if (symbol == "up")         p.addTriangle (c.x - s, c.y + s * 0.6f, c.x + s, c.y + s * 0.6f, c.x, c.y - s * 0.8f);
+            else if (symbol == "down")  p.addTriangle (c.x - s, c.y - s * 0.6f, c.x + s, c.y - s * 0.6f, c.x, c.y + s * 0.8f);
+            else if (symbol == "left")  p.addTriangle (c.x + s * 0.6f, c.y - s, c.x + s * 0.6f, c.y + s, c.x - s * 0.8f, c.y);
+            else                        p.addTriangle (c.x - s * 0.6f, c.y - s, c.x - s * 0.6f, c.y + s, c.x + s * 0.8f, c.y);
+            g.fillPath (p);
+        }
         else if (symbol == "rec")
         {
             const auto c = body.getCentre();

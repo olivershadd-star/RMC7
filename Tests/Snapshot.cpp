@@ -73,10 +73,27 @@ int main()
     std::printf ("pads=%d\n", (int) pads.size());
 
     snap (*ed, "1_home");
+    const juce::String before = proc.getProject().tracks[1].tone.name;
     findDisplay (*ed)->onTrackClicked (1);
     findDisplay (*ed)->onBankClicked (1);
     findDisplay (*ed)->onItemClicked (2);
     snap (*ed, "1b_browser");
+    {
+        // ecoute : le son change tout de suite, sortir sans ENTER remet l'original, ENTER garde
+        auto& tone = proc.getProject().tracks[1].tone;
+        const juce::String heard = tone.name;
+        findDisplay (*ed)->onTrackClicked (0);                // on quitte : retour au son d'origine
+        const juce::String back = proc.getProject().tracks[1].tone.name;
+        findDisplay (*ed)->onTrackClicked (1);
+        findDisplay (*ed)->onItemClicked (4);
+        findDisplay (*ed)->onItemClicked (4);                 // 2e clic = garder
+        const juce::String kept = tone.name;
+        findDisplay (*ed)->onNavClicked (5);                  // on change de page
+        const bool okA = heard != before && back == before && kept != before && tone.name == kept;
+        std::printf ("ecoute : entendu %s, retour %s, garde %s -> %s\n", heard.toRawUTF8(), back.toRawUTF8(), kept.toRawUTF8(),
+                     okA ? "OK" : "ECHEC");
+        findDisplay (*ed)->onNavClicked (0);
+    }
     findDisplay (*ed)->onTrackClicked (0);
 
     // SEQ sur la batterie : kick sur 1 5 9 13

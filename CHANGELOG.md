@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v0.13.0 — 2026-12-09
+Croix de navigation et ecoute des sons.
+- Les boutons VALUE + / - sont remplaces par une croix de 4 fleches (CURSOR) au-dessus d'ENTER.
+  Ecran SONS : haut/bas = son precedent/suivant, gauche/droite = banque. Menus : haut/bas = ligne, gauche/droite = valeur.
+  Clic droit sur une fleche = ancienne fonction de VALUE (instrument en SEQ batterie, longueur de boucle, profondeur SCATTER).
+- Ecoute comme sur la groovebox : en passant d'un son (ou d'un kit, ou d'un sample) a l'autre, la piste change tout de suite,
+  meme pendant la lecture. ENTER (ou 2e clic sur le son) garde le son. Changer de page, de piste ou EXIT sans ENTER
+  remet le son d'avant.
+
 ## v0.12.0 — 2026-12-09
 Six pistes.
 - 6 pistes : 1 = DRUM, 2 et 3 = TONE, 4 a 6 = au choix (TONE, DRUM, SAMPLER, LOOPER) par clic droit sur la piste.

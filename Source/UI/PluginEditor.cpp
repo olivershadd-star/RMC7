@@ -90,6 +90,7 @@ namespace mcr7::ui
 
     MCR7Editor::~MCR7Editor()
     {
+        cancelAllAuditions();
         stopTimer();
         setLookAndFeel (nullptr);
     }
@@ -133,7 +134,13 @@ namespace mcr7::ui
                 refreshBrowser();
                 repaintScreens();
             };
-            scr->onItemClicked  = [this] (int i) { browserLoad (brView[(size_t) selTrack()], i); };
+            scr->onItemClicked  = [this] (int i)
+            {
+                // 1er clic = on ecoute ; 2e clic sur le meme son = on le garde (comme ENTER)
+                const int t = selTrack(), b = brView[(size_t) t];
+                if (audition[(size_t) t].active && brLoadedBank[(size_t) t] == b && brLoadedItem[(size_t) t] == i) commitAudition();
+                else browserLoad (b, i);
+            };
             scr->onBrowseStep   = [this] (int what, int d) { browserStep (what, d); };
             scr->onChipClicked = [this] (int i)
             {
@@ -157,10 +164,14 @@ namespace mcr7::ui
         valueDial.onEnter = [this] { onValueEnter(); };
 
         // VALUE devient trois boutons : +, -, ENTER
-        for (auto* b : { &btnValUp, &btnValDown, &btnEnter, &btnTrackEdit, &btnMeasEdit })
+        btnUp.symbol = "up"; btnDown.symbol = "down"; btnLeft.symbol = "left"; btnRight.symbol = "right";
+        for (auto* b : { &btnUp, &btnDown, &btnLeft, &btnRight, &btnEnter, &btnTrackEdit, &btnMeasEdit })
             content.addAndMakeVisible (*b);
-        btnValUp.onClick   = [this] (const juce::ModifierKeys& m) { onValueTurn (1, m.isShiftDown()); };
-        btnValDown.onClick = [this] (const juce::ModifierKeys& m) { onValueTurn (-1, m.isShiftDown()); };
+        // fleches : clic droit = ancienne fonction de VALUE (instrument en SEQ batterie, longueur de boucle, scatter)
+        btnUp.onClick    = [this] (const juce::ModifierKeys& m) { arrowPressed (0, -1, m.isPopupMenu()); };
+        btnDown.onClick  = [this] (const juce::ModifierKeys& m) { arrowPressed (0,  1, m.isPopupMenu()); };
+        btnLeft.onClick  = [this] (const juce::ModifierKeys& m) { arrowPressed (-1, 0, m.isPopupMenu()); };
+        btnRight.onClick = [this] (const juce::ModifierKeys& m) { arrowPressed (1,  0, m.isPopupMenu()); };
         btnEnter.onClick   = [this] (const juce::ModifierKeys&) { onValueEnter(); };
         btnTrackEdit.onClick = [this] (const juce::ModifierKeys&) { openTrackSetting (selTrack()); navSel = 3; };
         btnMeasEdit.onClick  = [this] (const juce::ModifierKeys&) { openClipEdit(); navSel = 2; };
@@ -446,9 +457,12 @@ namespace mcr7::ui
         mainScreen.setBounds (298, py + 34, 976, 330);
 
         // ---- a droite : VALUE devient + / - / ENTER
-        btnValUp.setBounds (1292, py + 64, 106, 40);
-        btnValDown.setBounds (1292, py + 110, 106, 40);
-        btnEnter.setBounds (1292, py + 156, 106, 36);
+        // croix de navigation
+        btnUp.setBounds    (1325, py + 62, 40, 32);
+        btnLeft.setBounds  (1285, py + 96, 40, 32);
+        btnRight.setBounds (1365, py + 96, 40, 32);
+        btnDown.setBounds  (1325, py + 130, 40, 32);
+        btnEnter.setBounds (1292, py + 168, 106, 28);
         btnExit.setBounds (1292, py + 214, 106, 38 + sh);
         btnTempo.setBounds (1292, py + 280, 106, 38 + sh);
 
@@ -522,7 +536,7 @@ namespace mcr7::ui
         g.drawText ("v" + juce::String (versionString()), 1366, (int) py + 26, 50, 18, juce::Justification::centredLeft);
         g.setColour (print);
         g.setFont (panelFont (12.0f, true));
-        g.drawText ("VALUE", 1292, (int) py + 46, 106, 16, juce::Justification::centred);
+        g.drawText ("CURSOR", 1292, (int) py + 46, 106, 16, juce::Justification::centred);
 
         // titres de groupes
         auto groupTitle = [&] (const juce::String& text, int x, int y, int w)
@@ -612,6 +626,7 @@ namespace mcr7::ui
     {
         nt = juce::jlimit (0, 3, nt);
         if (nt == track (t).type.load() || ! Project::trackTypeAllowed (t, nt)) return;
+        cancelAllAuditions();
         UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
         track (t).type.store (nt);
         if (nt == Choices::TrackDrum && ! track (t).insts[0].hasSound())
@@ -666,6 +681,7 @@ namespace mcr7::ui
     {
         if (t != selTrack())
         {
+            cancelAllAuditions();
             // relache les notes tenues sur l'ancienne piste
             for (int i = 0; i < kNumPads; ++i)
                 if (padHeld[(size_t) i]) onPadRelease (i);
@@ -925,6 +941,19 @@ namespace mcr7::ui
         const auto& en = bank.items[(size_t) i];
         auto& tr = track (t);
 
+        // premiere ecoute : on garde le son d'origine pour pouvoir y revenir
+        auto& au = audition[(size_t) t];
+        const int ty = tr.type.load();
+        if (! au.active && ty != Choices::TrackLooper)
+        {
+            au.original = ty == Choices::TrackDrum ? project.kitToValueTree (t)
+                        : ty == Choices::TrackTone ? project.toneToValueTree (t) : juce::ValueTree();
+            au.smp = tr.smpSample.load();
+            au.smpName = tr.smpName;
+            au.bank = brLoadedBank[(size_t) t];
+            au.item = brLoadedItem[(size_t) t];
+        }
+
         if (tr.type.load() == Choices::TrackDrum)
         {
             if (en.preset >= 0) applyKitPreset (project, t, en.preset);
@@ -949,12 +978,65 @@ namespace mcr7::ui
             tr.tone.name = en.name;
         }
 
+        if (ty != Choices::TrackLooper) au.active = true;
         brLoadedBank[(size_t) t] = b;
         brLoadedItem[(size_t) t] = i;
         brView[(size_t) t] = b;
         bindKnobs();
         refreshBrowser();
         repaintScreens();
+    }
+
+    void MCR7Editor::commitAudition()
+    {
+        const int t = selTrack();
+        auto& au = audition[(size_t) t];
+        if (! au.active) return;
+        au = {};
+        const auto& tr = track (t);
+        const int ty = tr.type.load();
+        popup ("PISTE " + juce::String (t + 1), (ty == Choices::TrackDrum ? tr.kitName : ty == Choices::TrackSampler ? tr.smpName : tr.tone.name) + " GARDE", 900);
+        refreshBrowser();
+        repaintScreens();
+    }
+
+    void MCR7Editor::cancelAudition (int t)
+    {
+        auto& au = audition[(size_t) t];
+        if (! au.active) return;
+        auto& tr = track (t);
+        const int ty = tr.type.load();
+        if (ty == Choices::TrackDrum && au.original.isValid())      project.kitFromValueTree (t, au.original);
+        else if (ty == Choices::TrackTone && au.original.isValid()) project.toneFromValueTree (t, au.original);
+        else if (ty == Choices::TrackSampler) { tr.smpSample.store (au.smp); tr.smpName = au.smpName; }
+        brLoadedBank[(size_t) t] = au.bank;
+        brLoadedItem[(size_t) t] = au.item;
+        au = {};
+    }
+
+    void MCR7Editor::cancelAllAuditions()
+    {
+        bool any = false;
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            any = any || audition[(size_t) t].active;
+            cancelAudition (t);
+        }
+        if (any) { bindKnobs(); refreshBrowser(); repaintScreens(); }
+    }
+
+    void MCR7Editor::arrowPressed (int dx, int dy, bool alt)
+    {
+        if (alt) { onValueTurn (dx != 0 ? dx : -dy, menu != nullptr); return; }
+        if (menu)
+        {
+            if (dy != 0) { menu->moveRow (dy); bindKnobs(); repaintScreens(); }
+            else onValueTurn (dx, false);
+            return;
+        }
+        // ecran SONS : haut/bas = son precedent/suivant (on l'ecoute), gauche/droite = banque
+        if (dy != 0) browserStep (1, dy);
+        else         browserStep (0, dx);
     }
 
     void MCR7Editor::browserStep (int what, int delta)
@@ -998,7 +1080,8 @@ namespace mcr7::ui
         auto& bi = mainScreen.browser;
         const int type = track (t).type.load();
         bi.title = juce::String (type == Choices::TrackDrum ? "KITS" : type == Choices::TrackLooper ? "BOUCLES" : type == Choices::TrackSampler ? "SAMPLES" : "SONS")
-                 + "  -  PISTE " + juce::String (t + 1);
+                 + "  -  PISTE " + juce::String (t + 1)
+                 + (audition[(size_t) t].active ? "   ECOUTE : ENTER = GARDER" : "");
         bi.banks.clear();
         for (auto& b : brBanks) bi.banks.push_back (b.name + " " + juce::String ((int) b.items.size()));
         bi.bank = brView[(size_t) t];
@@ -1017,6 +1100,7 @@ namespace mcr7::ui
     void MCR7Editor::navigate (int tab)
     {
         const int t = selTrack();
+        if (tab != 0) cancelAllAuditions();   // on quitte la page SONS sans ENTER : retour au son d'origine
         if (tab == 0) { closeMenu(); navSel = 0; refreshBrowser(); repaintScreens(); return; }
         switch (tab)
         {
@@ -1299,6 +1383,7 @@ namespace mcr7::ui
 
     void MCR7Editor::onValueEnter()
     {
+        if (! menu) { commitAudition(); return; }
         if (menu)
             if (auto* it = menu->selected())
                 if (it->action)
@@ -1314,6 +1399,7 @@ namespace mcr7::ui
         if (shift) { tapTempo(); return; }
 
         if (menu) { closeMenu(); return; }
+        if (audition[(size_t) selTrack()].active) { cancelAllAuditions(); popup ("SON D'ORIGINE", "", 700); return; }
         if (stepSel >= 0) { stepSel = -1; bindKnobs(); return; }
         clearLatch = false;
         copyPending = false;
@@ -1354,11 +1440,12 @@ namespace mcr7::ui
             if (code == juce::KeyPress::returnKey)   { onValueEnter(); return true; }
             return false;
         }
-        // navigateur : gauche/droite = son, haut/bas = banque, PageUp/PageDown = page
-        if (code == juce::KeyPress::leftKey)     { browserStep (1, -1); return true; }
-        if (code == juce::KeyPress::rightKey)    { browserStep (1, 1);  return true; }
-        if (code == juce::KeyPress::upKey)       { browserStep (0, -1); return true; }
-        if (code == juce::KeyPress::downKey)     { browserStep (0, 1);  return true; }
+        // navigateur : haut/bas = son (on l'ecoute), gauche/droite = banque, Entree = garder, PageUp/PageDown = page
+        if (code == juce::KeyPress::upKey)       { arrowPressed (0, -1, false); return true; }
+        if (code == juce::KeyPress::downKey)     { arrowPressed (0, 1, false);  return true; }
+        if (code == juce::KeyPress::leftKey)     { arrowPressed (-1, 0, false); return true; }
+        if (code == juce::KeyPress::rightKey)    { arrowPressed (1, 0, false);  return true; }
+        if (code == juce::KeyPress::returnKey)   { commitAudition(); return true; }
         if (code == juce::KeyPress::pageUpKey)   { browserStep (2, -1); return true; }
         if (code == juce::KeyPress::pageDownKey) { browserStep (2, 1);  return true; }
         // 1-6 : choisir la piste
@@ -2079,6 +2166,7 @@ namespace mcr7::ui
     // ===================================================================== menus
     void MCR7Editor::openMenu (std::unique_ptr<Menu> m, std::function<void()> reopen)
     {
+        cancelAllAuditions();
         // en rouvrant le meme menu (changement de piste), on garde l'onglet et la ligne
         if (menu && m && menu->title.upToFirstOccurrenceOf (" ", false, false) == m->title.upToFirstOccurrenceOf (" ", false, false))
         {

@@ -35,7 +35,7 @@ La façade reprend l'agencement du MC-101, au format rectangle, mais elle est pe
   - Au départ : 4 = TONE, 5 = DRUM (kit INDUS), 6 = SAMPLER.
 - Dessous : les **onglets** pour aller partout : SONS, EDIT SON, CLIP, PISTE, NOTE/ARP, EFFETS, SCATTER, SCENES, REC, PROJET.
 - **SONS** : à gauche les **banques** (DARK BASS, INDUS, DRONE…, ou les kits pour une piste batterie), à droite les **sons de la banque**. Un clic charge le son. **< BANQUE / BANQUE >** et **< SON / SON >** pour avancer pas à pas (ou les flèches du clavier : gauche/droite = son, haut/bas = banque).
-- Dans un menu : clique sur une section à gauche, puis sur un réglage ; **< >** au bout de la ligne (ou les boutons **+ / -**, ou gauche/droite au clavier) changent la valeur ; un 2e clic ou **ENTER** lance une action.
+- Dans un menu : clique sur une section à gauche, puis sur un réglage ; **< >** au bout de la ligne (ou les flèches **◄ ►** de la croix CURSOR, ou gauche/droite au clavier) changent la valeur ; **▲ ▼** changent de ligne ; un 2e clic ou **ENTER** lance une action.
 
 **Les boutons** : la fonction écrite sous chaque bouton est maintenant **un petit bouton à part** (EDIT, TAP, WRITE, SETTING, F/L…). Le **clic droit** sur un bouton ou un pad fait aussi la deuxième fonction.
 
@@ -43,8 +43,8 @@ La façade reprend l'agencement du MC-101, au format rectangle, mais elle est pe
 | --- | --- |
 | Lancer / arrêter | **▶** (ou barre d'espace). Dans Ableton, le transport d'Ableton pilote la machine. |
 | Choisir une piste | Clic sur la piste dans l'écran, ou **TRACK SEL**. Clic droit sur TRACK SEL = arrêter / relancer la piste. |
-| **Changer de son** | Onglet **SONS** : clic sur une banque, puis sur un son. **+ / -** passent au son suivant / précédent. |
-| Programmer un rythme | Piste batterie → **SEQ** → pads 1-16 = pas 1-16. **+ / -** choisissent l'instrument. |
+| **Changer de son** | Onglet **SONS** : **▲ ▼** passent au son précédent / suivant, **◄ ►** changent de banque (ou clic sur une banque puis sur un son). Le son change tout de suite, même pendant la lecture : tu écoutes. **ENTER** (ou 2e clic sur le son) = **je le garde**. Si tu changes de page, de piste ou fais EXIT sans ENTER, la piste reprend son son d'avant. Pareil pour les kits et les samples. |
+| Programmer un rythme | Piste batterie → **SEQ** → pads 1-16 = pas 1-16. **clic droit sur ◄ ►** choisit l'instrument. |
 | Éditer un pas | **Clic droit sur un pad** en mode SEQ → C1-C4 = NOTE / VEL / STA / LEN (ou VEL / STA / MTE / SUB). |
 | Jouer des notes | **NOTE** → clavier imprimé sur les pads (rangée du bas C D E F G A B C, dièses au-dessus, **OCT-** / **OCT+**). |
 | Enregistrer pas à pas | **●** à l'arrêt, mode **NOTE** : chaque pad écrit une note et avance ; **REST/TIE** avance (clic droit = lier). |
@@ -53,8 +53,8 @@ La façade reprend l'agencement du MC-101, au format rectangle, mais elle est pe
 | Changer le type d'une piste | **Clic droit sur la piste 4, 5 ou 6** dans l'écran : TONE, DRUM, LOOPER ou SAMPLER. |
 | Éditer en profondeur | Onglet **EDIT SON** (ou le petit bouton **EDIT** sous SOUND). |
 | Scènes | **CLIP** deux fois → pads = scènes. Clic = rappeler, clic droit = mémoriser. Onglet **SCENES** pour l'enchaînement. |
-| SCATTER | **SCATTER** → pads 1-10 = type, **+ / -** = profondeur, pad 16 = OFF. |
-| Enregistrer une boucle | Piste LOOPER, **+ / -** = longueur, **REC** puis **▶**. Les WAV vont dans Documents/MCR7/Loops. |
+| SCATTER | **SCATTER** → pads 1-10 = type, **clic droit sur ◄ ►** = profondeur, pad 16 = OFF. |
+| Enregistrer une boucle | Piste LOOPER, **clic droit sur ◄ ►** = longueur, **REC** puis **▶**. Les WAV vont dans Documents/MCR7/Loops. |
 | Effet global | **MULTI FX** l'allume, **FX PRM** / **FX DEPTH** le pilotent, onglet **EFFETS** pour le choisir. |
 | Charger un sample | Glisse un WAV sur un pad (batterie) ou sur la machine (synthé : oscillateur PCM ; LOOPER : la boucle ; SAMPLER : le sample). |
 | Enregistrer le projet | Petit bouton **WRITE** sous TEMPO. Le projet est aussi sauvé avec ton set Ableton. |
@@ -122,10 +122,10 @@ Le hat fermé coupe le hat ouvert.
 
 **Un son par clip** (TRACK SEL EDIT → Sound Src CLIP) : chaque clip garde son propre son (Tone ou kit) ; changer de clip change le son. Au passage en CLIP, tous les clips partent du son actuel de la piste.
 
-**SCATTER** : 10 effets de lecture calés sur le tempo (STUTTER, REPEAT, REVERSE, GATE, TAPE STOP, HALF SPEED, ROLL, BREAK, GLITCH, CHAOS). Appuie sur **SCATTER**, puis sur un pad 1 à 10 ; **VALUE** règle la profondeur (1 à 10), le pad 16 coupe. SHIFT + SCATTER choisit les pistes concernées.
+**SCATTER** : 10 effets de lecture calés sur le tempo (STUTTER, REPEAT, REVERSE, GATE, TAPE STOP, HALF SPEED, ROLL, BREAK, GLITCH, CHAOS). Appuie sur **SCATTER**, puis sur un pad 1 à 10 ; **clic droit sur ◄ ►** règle la profondeur (1 à 10), le pad 16 coupe. SHIFT + SCATTER choisit les pistes concernées.
 
 **Piste LOOPER** : une piste peut devenir LOOPER (TRACK SEL EDIT → Type). Elle enregistre en boucle la sortie de la machine (RESAMPLE) ou l'entrée audio (INPUT), calée sur le tempo.
-- **VALUE** choisit la longueur : 1, 2, 4, 8 ou 16 mesures.
+- **clic droit sur ◄ ►** choisit la longueur : 1, 2, 4, 8 ou 16 mesures.
 - **REC** arme l'enregistrement, qui démarre à la mesure suivante ; la boucle se rejoue toute seule ensuite.
 - Glisse un WAV sur la machine pour le charger dans le clip en cours : la longueur en mesures est devinée.
 - Chaque boucle enregistrée est gardée en WAV 24 bits dans `Documents/MCR7/Loops` (nom = projet, piste, tempo, mesures).

@@ -166,7 +166,22 @@ namespace mcr7::ui
         Knob fxPrm, fxDepth;
         PanelButton btnMfx { "MULTI FX", "EDIT" };
         PanelButton btnDetail { "ECRAN 2" };
-        PanelButton btnValUp { "+" }, btnValDown { "-" }, btnEnter { "ENTER" };
+        PanelButton btnUp { "" }, btnDown { "" }, btnLeft { "" }, btnRight { "" }, btnEnter { "ENTER" };
+        void arrowPressed (int dx, int dy, bool alt);
+
+        // ecoute des sons : on essaie, ENTER garde, sortir de la page remet le son d'avant
+        struct Audition
+        {
+            bool active = false;
+            juce::ValueTree original;
+            SampleData* smp = nullptr;
+            juce::String smpName;
+            int bank = -1, item = -1;
+        };
+        std::array<Audition, kNumTracks> audition;
+        void commitAudition();
+        void cancelAudition (int track);
+        void cancelAllAuditions();
         PanelButton btnTrackEdit { "EDIT" }, btnMeasEdit { "EDIT" };
         std::array<juce::Slider, kNumTracks> faders;
         std::array<std::unique_ptr<PanelButton>, kNumTracks> trackSel;

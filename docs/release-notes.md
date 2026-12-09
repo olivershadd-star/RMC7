@@ -1,9 +1,7 @@
-## MCR7 v0.12.0 — six pistes
+## MCR7 v0.13.0 — croix de navigation, écoute des sons
 
-**Télécharge le fichier `MCR7-v0.12.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
+**Télécharge le fichier `MCR7-v0.13.0-Windows.zip` ci-dessous**, extrais-le, puis suis le fichier `LISEZMOI.txt`.
 
-- **6 pistes** : piste 1 = DRUM, pistes 2 et 3 = TONE, pistes 4, 5 et 6 = **au choix** (clic droit sur la piste : TONE, DRUM, SAMPLER ou LOOPER)
-- Au départ : 4 = TONE, 5 = DRUM (kit INDUS), 6 = SAMPLER
-- Façade réorganisée à la même taille : 6 faders, TRACK SEL en 2 rangées de 3, boutons C1-C4 un peu plus petits
-- Touches **1 à 6** du clavier pour choisir la piste
-- Tes projets à 4 pistes s'ouvrent toujours
+- **Croix de 4 flèches** à la place de VALUE + / - : dans l'écran SONS, ▲ ▼ = son précédent / suivant, ◄ ► = banque ; dans les menus, ▲ ▼ = ligne, ◄ ► = valeur
+- **Écoute comme sur la groovebox** : le son (ou le kit) change tout de suite pendant que ta séquence tourne. **ENTER** = je le garde. Tu sors de la page sans ENTER : la piste reprend son son d'avant
+- Clic droit sur une flèche = ancienne fonction de VALUE (instrument de batterie en SEQ, longueur de boucle, profondeur SCATTER)
