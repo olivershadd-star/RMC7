@@ -203,11 +203,13 @@ namespace mcr7
         for (int t = 0; t < kNumTracks; ++t)
         {
             tracks[(size_t) t].reset();
-            // Repartition par defaut : piste 1 = batterie, les autres = synthe
-            tracks[(size_t) t].type.store (t == 0 ? Choices::TrackDrum : Choices::TrackTone);
+            // Repartition par defaut : 1 DRUM, 2-3 TONE, puis TONE, DRUM, SAMPLER (pistes 4-6 au choix)
+            const int ty = t == 0 || t == 4 ? Choices::TrackDrum : t == 5 ? Choices::TrackSampler : Choices::TrackTone;
+            tracks[(size_t) t].type.store (ty);
         }
 
         loadDefaultKit (0);
+        applyKitPreset (*this, 4, 9);   // INDUS sur la piste 5
 
         // Sons de depart pris dans la banque ANKS
         applyTonePreset (tracks[1].tone, findTonePreset ("ACID BASS"));

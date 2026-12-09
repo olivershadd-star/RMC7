@@ -1,7 +1,7 @@
-# MCR7 — groovebox 4 pistes pour Ableton
+# MCR7 — groovebox 6 pistes pour Ableton
 
 **MCR7** est une groovebox en plugin (VST3) et en application autonome, gratuite, publiée par **ANKS Labs**.
-Elle reprend l'organisation et la logique de navigation d'une groovebox matérielle à 4 pistes et 16 clips par piste : un bouton seul choisit ce que font les boutons ou les pads, **SHIFT + ce bouton** ouvre son menu.
+Elle reprend l'organisation et la logique de navigation d'une groovebox matérielle (6 pistes ici, 16 clips par piste) : un bouton seul choisit ce que font les boutons ou les pads, **SHIFT + ce bouton** ouvre son menu.
 
 La machine est livrée **sans banque de sons** : tu charges tes propres samples. Elle contient seulement un petit kit de batterie fabriqué par synthèse pour pouvoir jouer tout de suite.
 
@@ -30,7 +30,9 @@ Tu veux juste l'essayer sans Ableton ? Lance **`MCR7.exe`** (application autonom
 La façade reprend l'agencement du MC-101, au format rectangle, mais elle est pensée pour la **souris et le clavier** : un grand écran au centre, et chaque fonction a son propre bouton (plus besoin de SHIFT).
 
 **Le grand écran**
-- En haut : les **4 pistes**. Clique sur une piste pour la choisir (ou touches **1** à **4**).
+- En haut : les **6 pistes**. Clique sur une piste pour la choisir (ou touches **1** à **6**).
+  - Piste 1 : **DRUM** ; pistes 2 et 3 : **TONE** ; pistes 4, 5 et 6 : **au choix** (TONE, DRUM, SAMPLER ou LOOPER, clic droit sur la piste).
+  - Au départ : 4 = TONE, 5 = DRUM (kit INDUS), 6 = SAMPLER.
 - Dessous : les **onglets** pour aller partout : SONS, EDIT SON, CLIP, PISTE, NOTE/ARP, EFFETS, SCATTER, SCENES, REC, PROJET.
 - **SONS** : à gauche les **banques** (DARK BASS, INDUS, DRONE…, ou les kits pour une piste batterie), à droite les **sons de la banque**. Un clic charge le son. **< BANQUE / BANQUE >** et **< SON / SON >** pour avancer pas à pas (ou les flèches du clavier : gauche/droite = son, haut/bas = banque).
 - Dans un menu : clique sur une section à gauche, puis sur un réglage ; **< >** au bout de la ligne (ou les boutons **+ / -**, ou gauche/droite au clavier) changent la valeur ; un 2e clic ou **ENTER** lance une action.
@@ -48,7 +50,7 @@ La façade reprend l'agencement du MC-101, au format rectangle, mais elle est pe
 | Enregistrer pas à pas | **●** à l'arrêt, mode **NOTE** : chaque pad écrit une note et avance ; **REST/TIE** avance (clic droit = lier). |
 | Changer de clip | **CLIP** → clic sur un pad. Le changement se fait à la mesure suivante. |
 | Régler le son | **SOUND / ENV / FILTER / MOD / FX** choisissent ce que font les boutons **C1-C4** (voir plus bas). |
-| Changer le type d'une piste | **Clic droit sur la piste** dans l'écran : TONE, DRUM, LOOPER ou SAMPLER. |
+| Changer le type d'une piste | **Clic droit sur la piste 4, 5 ou 6** dans l'écran : TONE, DRUM, LOOPER ou SAMPLER. |
 | Éditer en profondeur | Onglet **EDIT SON** (ou le petit bouton **EDIT** sous SOUND). |
 | Scènes | **CLIP** deux fois → pads = scènes. Clic = rappeler, clic droit = mémoriser. Onglet **SCENES** pour l'enchaînement. |
 | SCATTER | **SCATTER** → pads 1-10 = type, **+ / -** = profondeur, pad 16 = OFF. |
@@ -139,7 +141,7 @@ Le hat fermé coupe le hat ouvert.
 **MOTION** : les mouvements des boutons C1-C4 s'enregistrent pas à pas (REC + PLAY, puis tourne un bouton). Le **MOTION DESIGNER** (SHIFT + MOD) dessine une courbe (SIN, TRI, SAW, SQR, RND, COS) sur un bouton.
 
 **Séquenceur et projet**
-- 4 pistes, 16 clips par piste, jusqu'à 128 pas (Scale, Mode, Shuffle, Transpose).
+- 6 pistes, 16 clips par piste, jusqu'à 128 pas (Scale, Mode, Shuffle, Transpose).
 - STEP EDIT : probabilité (MTE), sous-pas (SUB), décalage (STA), longueur.
 - Enregistrement en direct quantifié, Reverb et Delay globaux, suivi du tempo d'Ableton.
 

@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v0.12.0 — 2026-12-09
+Six pistes.
+- 6 pistes : 1 = DRUM, 2 et 3 = TONE, 4 a 6 = au choix (TONE, DRUM, SAMPLER, LOOPER) par clic droit sur la piste.
+  Au depart : 4 = TONE (WARM PAD), 5 = DRUM (kit INDUS), 6 = SAMPLER.
+- Facade reorganisee sans l'agrandir : 6 faders, TRACK SEL en 2 rangees de 3, boutons C1-C4 un peu plus petits.
+- Touches 1 a 6 du clavier pour choisir la piste ; SLICE du LOOPER vers les pistes qui peuvent etre DRUM.
+- Les projets a 4 pistes s'ouvrent toujours (pistes 5 et 6 vides).
+
 ## v0.11.0 — 2026-12-08
 Batterie refaite, 5 rangees de boutons, type de piste au clic droit, SAMPLER.
 - 20 kits refaits (808, 909, 606, CR-78, TECHNO, BERLIN, DUB TECHNO, MINIMAL, EBM, INDUS, INDUS METAL, RUST, NOISE,

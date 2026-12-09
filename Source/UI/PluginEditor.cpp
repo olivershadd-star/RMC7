@@ -456,10 +456,9 @@ namespace mcr7::ui
         btnShift.setBounds (36, lo + 196, 108, 40);
         btnProject.setBounds (156, lo + 196, 108, 40 + sh);
         btnTrackEdit.setBounds (128, lo + 270, 52, 18);
-        trackSel[0]->setBounds (46, lo + 292, 100, 42);
-        trackSel[1]->setBounds (158, lo + 292, 100, 42);
-        trackSel[2]->setBounds (46, lo + 340, 100, 42);
-        trackSel[3]->setBounds (158, lo + 340, 100, 42);
+        // 6 pistes : 2 rangees de 3
+        for (int t = 0; t < kNumTracks; ++t)
+            trackSel[(size_t) t]->setBounds (46 + (t % 3) * 74, lo + 292 + (t / 3) * 48, 68, 42);
         btnMeasEdit.setBounds (128, lo + 408, 52, 18);
         btnMeasPrev.setBounds (46, lo + 430, 100, 40);
         btnMeasNext.setBounds (158, lo + 430, 100, 40);
@@ -467,15 +466,16 @@ namespace mcr7::ui
         btnRec.setBounds (158, lo + 506, 100, 52 + sh);
 
         // ---- faders
+        // ---- faders : 6 colonnes de 80
         for (int t = 0; t < kNumTracks; ++t)
-            faders[(size_t) t].setBounds (324 + t * 116, lo + 220, 60, 152);
+            faders[(size_t) t].setBounds (kFaderX + t * kFaderW + kFaderW / 2 - 28, lo + 220, 56, 152);
 
-        // ---- CONTROL
+        // ---- CONTROL (boutons un peu plus petits pour laisser la place aux 6 pistes)
         PanelButton* banks[] = { &btnSound, &btnEnv, &btnFilter, &btnMod, &btnFx };
         for (int i = 0; i < 4; ++i)
-            cKnobs[(size_t) i].setBounds (784 + i * 120, lo + 218, 92, 100);
+            cKnobs[(size_t) i].setBounds (kCtrlX + 10 + i * 118, lo + 222, 84, 96);
         for (int i = 0; i < 5; ++i)
-            banks[i]->setBounds (778 + i * 93, lo + 322, 85, i == 1 ? 34 : 34 + sh);
+            banks[i]->setBounds (kCtrlX + i * 94, lo + 322, 86, i == 1 ? 34 : 34 + sh);
 
         // ---- colonne de droite (PAD)
         btnClip.setBounds (1292, lo + 336, 106, 34 + sh);
@@ -551,7 +551,7 @@ namespace mcr7::ui
         // en-tetes des pistes 1-4 et CONTROL
         for (int t = 0; t < kNumTracks; ++t)
         {
-            auto b = juce::Rectangle<float> (304.0f + (float) t * 116.0f, lo + 196.0f, 100.0f, 18.0f);
+            auto b = juce::Rectangle<float> ((float) (kFaderX + t * kFaderW + 5), lo + 196.0f, (float) kFaderW - 10.0f, 18.0f);
             g.setColour (juce::Colour (0xffc9cacc));
             g.fillRect (b);
             g.setColour (juce::Colours::black);
@@ -559,7 +559,7 @@ namespace mcr7::ui
             g.drawText (juce::String (t + 1), b, juce::Justification::centred);
         }
         {
-            auto b = juce::Rectangle<float> (780.0f, lo + 196.0f, 476.0f, 18.0f);
+            auto b = juce::Rectangle<float> ((float) kCtrlX, lo + 196.0f, 1262.0f - (float) kCtrlX, 18.0f);
             g.setColour (juce::Colour (0xffc9cacc));
             g.fillRect (b);
             g.setColour (juce::Colours::black);
@@ -570,9 +570,10 @@ namespace mcr7::ui
         g.setColour (print);
         g.drawLine (290.0f, lo + 196.0f, 290.0f, lo + 588.0f, 1.5f);
         g.drawLine (1270.0f, lo + 196.0f, 1270.0f, lo + 588.0f, 1.5f);
-        g.drawLine (770.0f, lo + 196.0f, 770.0f, lo + 376.0f, 1.0f);
+        const float sep = (float) (kFaderX + kNumTracks * kFaderW + 3);
+        g.drawLine (sep, lo + 196.0f, sep, lo + 376.0f, 1.0f);
         for (int t = 1; t < kNumTracks; ++t)
-            g.drawLine (298.0f + (float) t * 116.0f, lo + 218.0f, 298.0f + (float) t * 116.0f, lo + 372.0f, 0.6f);
+            g.drawLine ((float) (kFaderX + t * kFaderW), lo + 218.0f, (float) (kFaderX + t * kFaderW), lo + 372.0f, 0.6f);
 
         // groupe PAD (crochet)
         g.setFont (panelFont (13.0f, true));
@@ -610,7 +611,7 @@ namespace mcr7::ui
     void MCR7Editor::setTrackType (int t, int nt)
     {
         nt = juce::jlimit (0, 3, nt);
-        if (nt == track (t).type.load()) return;
+        if (nt == track (t).type.load() || ! Project::trackTypeAllowed (t, nt)) return;
         UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
         track (t).type.store (nt);
         if (nt == Choices::TrackDrum && ! track (t).insts[0].hasSound())
@@ -629,7 +630,10 @@ namespace mcr7::ui
         pm.addSectionHeader ("PISTE " + juce::String (t + 1) + " : TYPE");
         const int cur = track (t).type.load();
         const int order[] = { Choices::TrackTone, Choices::TrackDrum, Choices::TrackLooper, Choices::TrackSampler };
-        for (int ty : order) pm.addItem (ty + 1, trackTypeName (ty), true, ty == cur);
+        for (int ty : order)
+            if (Project::trackTypeAllowed (t, ty))
+                pm.addItem (ty + 1, trackTypeName (ty), true, ty == cur);
+        if (t < 3) pm.addItem (-1, t == 0 ? "(piste 1 : toujours DRUM)" : "(pistes 2-3 : toujours TONE)", false, false);
         pm.showMenuAsync (juce::PopupMenu::Options(), [this, t] (int r) { if (r > 0) setTrackType (t, r - 1); });
     }
 
@@ -1357,8 +1361,8 @@ namespace mcr7::ui
         if (code == juce::KeyPress::downKey)     { browserStep (0, 1);  return true; }
         if (code == juce::KeyPress::pageUpKey)   { browserStep (2, -1); return true; }
         if (code == juce::KeyPress::pageDownKey) { browserStep (2, 1);  return true; }
-        // 1-4 : choisir la piste
-        if (code >= '1' && code <= '4') { selectTrack (code - '1'); refreshBrowser(); repaintScreens(); return true; }
+        // 1-6 : choisir la piste
+        if (code >= '1' && code < '1' + kNumTracks) { selectTrack (code - '1'); refreshBrowser(); repaintScreens(); return true; }
         return false;
     }
 
@@ -2307,8 +2311,9 @@ namespace mcr7::ui
         type.value = [this, t] { return juce::String (trackTypeName (track (t).type.load())); };
         type.change = [this, t] (int d)
         {
-            const int nt = juce::jlimit (0, 3, track (t).type.load() + d);
-            if (nt == track (t).type.load()) return;
+            int nt = track (t).type.load();
+            do nt += d; while (nt >= 0 && nt <= 3 && ! Project::trackTypeAllowed (t, nt));
+            if (nt < 0 || nt > 3 || nt == track (t).type.load()) return;
             UiEvent e; e.kind = UiEvent::Panic; engine.push (e);
             track (t).type.store (nt);
             if (nt == Choices::TrackDrum && ! track (t).insts[0].hasSound())
@@ -2774,7 +2779,7 @@ namespace mcr7::ui
         MenuTab slice;
         slice.name = "SLICE";
         for (int dst = 0; dst < kNumTracks; ++dst)
-            if (dst != t)
+            if (dst != t && Project::trackTypeAllowed (dst, Choices::TrackDrum))
                 slice.items.push_back (actionItem ("DECOUPER > PISTE " + juce::String (dst + 1) + " (DRUM)",
                                                    [this, t, dst] { sliceLoop (t, dst); }));
         m->tabs.push_back (std::move (slice));

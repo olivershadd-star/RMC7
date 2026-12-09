@@ -144,6 +144,8 @@ namespace mcr7::ui
         LookAndFeel lnf;
 
         juce::Component content;   // facade a taille fixe, mise a l'echelle
+        static constexpr int kFaderX = 298, kFaderW = 80;   // 6 colonnes de faders
+        static constexpr int kCtrlX  = 788;                  // debut de la zone CONTROL
         static constexpr int kW = 1460;                 // largeur de la facade (format MC-101 : env. 2,4 x plus large que haute)
         static constexpr int kDetailH = 230;            // ecran 2 (optionnel) au-dessus
         static constexpr int kPanelH = 790;             // facade facon MC-101, avec un grand ecran

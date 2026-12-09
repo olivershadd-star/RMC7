@@ -247,6 +247,14 @@ namespace mcr7
         void clearDrumSample (int track, int inst, int layer = -1);
         bool loadPcmSample (int track, int partial, const juce::File& file, juce::String& error);
         void loadDefaultKit (int track);
+
+        // Types permis : piste 1 = DRUM, pistes 2-3 = TONE, pistes 4-6 = au choix
+        static bool trackTypeAllowed (int track, int type)
+        {
+            if (track == 0) return type == Choices::TrackDrum;
+            if (track <= 2) return type == Choices::TrackTone;
+            return true;
+        }
         void setSynthDrum (int track, int inst, int synthIndex);   // un son du generateur ANKS sur un pad
 
         // Piste LOOPER

@@ -2,12 +2,12 @@
 
 // MCR7 - ANKS Labs
 // Constantes de taille de la machine.
-// Le MC-101 a 4 pistes. Pour la future version MC-707, il suffira de passer
-// kNumTracks a 8 : tout le reste du code lit cette valeur.
+// 6 pistes : piste 1 = DRUM, pistes 2-3 = TONE, pistes 4-6 = au choix (DRUM, TONE, SAMPLER, LOOPER).
+// Tout le code lit kNumTracks.
 
 namespace mcr7
 {
-    constexpr int kNumTracks      = 4;   // MC-101 : 4, MC-707 : 8
+    constexpr int kNumTracks      = 6;   // MCR7 : 1 DRUM, 2 TONE, 3 pistes au choix
     constexpr int kClipsPerTrack  = 16;  // un clip par pad
     constexpr int kMaxSteps       = 128; // Step Length 1-128
     constexpr int kStepsPerPage   = 16;  // une mesure = 16 pads

@@ -125,7 +125,7 @@ int main (int argc, char** argv)
     // Sauvegarde / rechargement du projet
     const juce::File proj = outFile.getSiblingFile ("mcr7_test.mcr7");
     project->saveToFile (proj);
-    Project reloaded;
+    auto reloadedPtr = std::make_unique<Project>(); auto& reloaded = *reloadedPtr;
     const bool ok = reloaded.loadFromFile (proj)
                  && reloaded.tracks[0].clips[0].drum[4][1].vel.load() == 110
                  && reloaded.tracks[1].clips[0].tone[3].note[0].load() == 48
@@ -137,7 +137,7 @@ int main (int argc, char** argv)
     int presetFail = 0;
     for (int pi = 0; pi < numTonePresets(); ++pi)
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
@@ -174,7 +174,7 @@ int main (int argc, char** argv)
 
     // ---------------------------------------------------------- batterie : couches + velocite
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         auto& inst = pr.tracks[0].insts[9];
@@ -199,7 +199,7 @@ int main (int argc, char** argv)
     }
     // ---------------------------------------------------------- partial PCM + VCF a resonance maximale
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
@@ -233,7 +233,7 @@ int main (int argc, char** argv)
     {
         for (int where = 0; where < 2; ++where)
         {
-            Project pr;
+            auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
             MachineEngine en (pr);
             en.prepare (sr, block);
             auto& dc = pr.tracks[0].clips[0];
@@ -275,7 +275,7 @@ int main (int argc, char** argv)
 
     // ---------------------------------------------------------- MOTION
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         auto& bc = pr.tracks[1].clips[0];
@@ -296,7 +296,7 @@ int main (int argc, char** argv)
 
         const juce::File f = juce::File ("/tmp/motion_test.mcr7");
         pr.saveToFile (f);
-        Project back;
+        auto backPtr = std::make_unique<Project>(); auto& back = *backPtr;
         back.loadFromFile (f);
         const bool okMotion = back.tracks[1].clips[0].motion[0].kind.load() == Motion::ToneCommon
                            && back.tracks[1].clips[0].motion[0].v[5].load() == (int16_t) (5 * 4 - 30);
@@ -307,7 +307,7 @@ int main (int argc, char** argv)
     // ---------------------------------------------------------- chaque kit ANKS
     for (int k = 0; k < numKitPresets(); ++k)
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         applyKitPreset (pr, 0, k);
@@ -328,7 +328,7 @@ int main (int argc, char** argv)
 
     // ---------------------------------------------------------- ARPEGGIO + CHORD (a l'arret, horloge propre)
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
@@ -357,7 +357,7 @@ int main (int argc, char** argv)
 
     // ---------------------------------------------------------- FIRST STEP
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (t == 1);
@@ -381,7 +381,7 @@ int main (int argc, char** argv)
     // ---------------------------------------------------------- SCATTER (10 types)
     for (int st = 0; st < kNumScatterTypes; ++st)
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         pr.global.set (globalDefs, GlobalP::ScatterType, st);
@@ -390,7 +390,7 @@ int main (int argc, char** argv)
         juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
         double diff = 0.0, pk = 0.0; int nanc = 0;
         // meme morceau avec et sans SCATTER : on mesure la difference
-        Project ref; MachineEngine er (ref); er.prepare (sr, block);
+        auto refPtr = std::make_unique<Project>(); auto& ref = *refPtr; MachineEngine er (ref); er.prepare (sr, block);
         for (auto* pp : { &pr, &ref })
         {
             auto& dc = pp->tracks[0].clips[0];
@@ -419,7 +419,7 @@ int main (int argc, char** argv)
 
     // ---------------------------------------------------------- LOOPER : enregistre 1 mesure de la sortie, puis la rejoue
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         auto& dc = pr.tracks[0].clips[0];
@@ -458,7 +458,7 @@ int main (int argc, char** argv)
 
     // ---------------------------------------------------------- SCENES + SCENE CHAIN + sauvegarde
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         for (int t = 0; t < kNumTracks; ++t) { pr.tracks[(size_t) t].currentClip.store (0); pr.tracks[(size_t) t].running.store (true); }
@@ -488,7 +488,7 @@ int main (int argc, char** argv)
 
         const juce::File f ("/tmp/scene_test.mcr7");
         pr.saveToFile (f);
-        Project back;
+        auto backPtr = std::make_unique<Project>(); auto& back = *backPtr;
         back.loadFromFile (f);
         const bool saveOk = back.scenes[1].used.load() && back.scenes[1].clip[1].load() == 5
                          && back.scenes[1].clip[2].load() == -1 && ! back.scenes[2].used.load();
@@ -500,7 +500,7 @@ int main (int argc, char** argv)
     {
         auto freqOf = [&] (int playMode, int pitch)
         {
-            Project pr;
+            auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
             MachineEngine en (pr);
             en.prepare (sr, block);
             for (int t = 0; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (t == 3);
@@ -544,7 +544,7 @@ int main (int argc, char** argv)
 
     // ---------------------------------------------------------- SOUND SRC CLIP : chaque clip a son son
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
         auto& tr = pr.tracks[1];
@@ -566,7 +566,7 @@ int main (int argc, char** argv)
 
         const juce::File f ("/tmp/clipsound_test.mcr7");
         pr.saveToFile (f);
-        Project rl;
+        auto rlPtr = std::make_unique<Project>(); auto& rl = *rlPtr;
         rl.loadFromFile (f);
         const bool saved = rl.tracks[1].clips[3].sound->tone.getP (0, PartialP::Cutoff) == padCut
                         && rl.tracks[1].tone.getP (0, PartialP::Reso) == 777
@@ -579,7 +579,7 @@ int main (int argc, char** argv)
     {
         auto run = [&] (bool master, bool trackC)
         {
-            Project pr;
+            auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
             MachineEngine en (pr);
             en.prepare (sr, block);
             auto& dc = pr.tracks[0].clips[0];
@@ -629,7 +629,7 @@ int main (int argc, char** argv)
     {
         auto hit = [&] (std::function<void (DrumInst&)> tweak, double& tailOut)
         {
-            Project pr;
+            auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
             auto& in = pr.tracks[0].insts[9];   // snare
             tweak (in);
             DrumEngine de; de.prepare (sr); de.update (pr.tracks[0]);
@@ -656,7 +656,7 @@ int main (int argc, char** argv)
 
     // ---------------------------------------------------------- SAMPLER : KEY (hauteur) et SLICE (16 tranches)
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         auto sine = std::make_unique<SampleData>();
         sine->sampleRate = sr;
         sine->buffer.setSize (1, (int) sr);
@@ -703,7 +703,7 @@ int main (int argc, char** argv)
 
         // sauvegarde : le reglage et le type reviennent
         tr.smp.set (samplerDefs, SamplerP::Gain, 77);
-        Project p2; p2.fromValueTree (pr.toValueTree());
+        auto p2Ptr = std::make_unique<Project>(); auto& p2 = *p2Ptr; p2.fromValueTree (pr.toValueTree());
         const bool saved = p2.tracks[3].type.load() == Choices::TrackSampler && p2.tracks[3].smp.get (SamplerP::Gain) == 77;
 
         std::printf ("sampler : KEY C4=%.0f Hz (440) C5=%.0f Hz (880) ; SLICE 1=%.3f s 16=%.3f s hors=%.3f s ; sequenceur crete=%.3f ; sauvegarde %s\n",
@@ -713,12 +713,13 @@ int main (int argc, char** argv)
         if (! oks) { ++presetFail; std::printf ("  SAMPLER <-- A VERIFIER\n"); }
     }
 
-    // ---------------------------------------------------------- charge processeur : 4 pistes, 8 notes tenues chacune
+    // ---------------------------------------------------------- charge processeur : 6 pistes, 8 notes tenues chacune
     {
-        Project pr;
+        auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;
         MachineEngine en (pr);
         en.prepare (sr, block);
-        const char* heavy[] = { "BLACK HOLE", "GONG", "DRONE STRING", "FM DRONE" };
+        const char* heavy[] = { "BLACK HOLE", "GONG", "DRONE STRING", "FM DRONE", "BLACK HOLE", "GONG" };
+        static_assert (kNumTracks <= 6, "ajouter des sons lourds");
         for (int t = 0; t < kNumTracks; ++t)
         {
             pr.tracks[(size_t) t].type.store (Choices::TrackTone);
@@ -731,7 +732,7 @@ int main (int argc, char** argv)
         const auto t0 = juce::Time::getMillisecondCounterHiRes();
         for (int k = 0; k < blocks; ++k) { b.clear(); en.process (b, m, host); }
         const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
-        std::printf ("charge processeur : 10 s d'audio (4 pistes x 8 notes, sons lourds) calculees en %.0f ms (%.0f %% du temps reel)\n",
+        std::printf ("charge processeur : 10 s d'audio (6 pistes x 8 notes, sons lourds) calculees en %.0f ms (%.0f %% du temps reel)\n",
                      ms, ms / 100.0);
     }
 
