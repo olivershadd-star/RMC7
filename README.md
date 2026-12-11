@@ -3,7 +3,7 @@
 **MCR7** est une groovebox en plugin (VST3) et en application autonome, gratuite, publiée par **ANKS Labs**.
 Elle reprend l'organisation et la logique de navigation d'une groovebox matérielle (6 pistes ici, 16 clips par piste) : un bouton seul choisit ce que font les boutons ou les pads, **SHIFT + ce bouton** ouvre son menu.
 
-La machine est livrée **sans banque de sons** : tu charges tes propres samples. Elle contient seulement un petit kit de batterie fabriqué par synthèse pour pouvoir jouer tout de suite.
+La machine comprend une **banque ANKS de 328 sons**, dont 200 presets orientés techno, industriel et ambient, ainsi que **20 kits de batterie synthétisés**. Tu peux aussi charger tes propres samples et sauvegarder tes sons et tes kits.
 
 [![Télécharger la dernière version](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-derni%C3%A8re%20version-35d0c0?style=for-the-badge)](../../releases/latest)
 
