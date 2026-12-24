@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MCR7 VERSION 0.13.0 LANGUAGES C CXX)
+project(MCR7 VERSION 0.14.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,8 +29,8 @@ juce_add_plugin(MCR7
     BUNDLE_ID "com.ankslabs.mcr7"
     PLUGIN_MANUFACTURER_CODE Anks
     PLUGIN_CODE Mcr7
-    PRODUCT_NAME "MCR7"
-    DESCRIPTION "Groovebox 4 pistes facon MC-101"
+    PRODUCT_NAME "RMC7"
+    DESCRIPTION "Groovebox 6 pistes ANKS Labs"
     VERSION ${PROJECT_VERSION}
     FORMATS VST3 Standalone
     IS_SYNTH TRUE
@@ -60,7 +60,8 @@ target_sources(MCR7 PRIVATE
     Source/UI/MenuSystem.cpp
     Source/UI/Display.cpp
     Source/UI/Panel.cpp
-    Source/UI/PluginEditor.cpp)
+    Source/UI/PluginEditor.cpp
+    Source/UI/Workspace.cpp)
 
 target_include_directories(MCR7 PRIVATE Source)
 
@@ -113,7 +114,7 @@ if(MCR7_BUILD_TESTS)
     Source/Engine/SamplerEngine.cpp
         Source/Engine/ToneEngine.cpp Source/Engine/DrumEngine.cpp Source/Engine/GlobalFx.cpp Source/Engine/Mfx.cpp Source/Engine/Scatter.cpp Source/DSP/Wavetables.cpp Source/Engine/Sequencer.cpp
         Source/PluginProcessor.cpp
-        Source/UI/LookAndFeel.cpp Source/UI/MenuSystem.cpp Source/UI/Display.cpp Source/UI/Panel.cpp Source/UI/PluginEditor.cpp)
+        Source/UI/LookAndFeel.cpp Source/UI/MenuSystem.cpp Source/UI/Display.cpp Source/UI/Panel.cpp Source/UI/PluginEditor.cpp Source/UI/Workspace.cpp)
     target_include_directories(MCR7Snapshot PRIVATE Source)
     target_compile_definitions(MCR7Snapshot PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Build_Standalone=0 MCR7_VERSION_STRING="${PROJECT_VERSION}")

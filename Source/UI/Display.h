@@ -67,6 +67,12 @@ namespace mcr7::ui
         int navSel = 0;
 
         int browserItemsPerPage() const { return itemsPerPage; }
+        // v0.14 : la zone sous les onglets peut etre occupee par une vue (SEQUENCE, MIXER)
+        bool overlay = false;
+        juce::String overlayTitle;          // titre a droite des onglets
+        static constexpr int kTabsH = 44;
+        juce::Rectangle<int> contentBounds() const { return getLocalBounds().withTrimmedTop (kTabsH).reduced (1); }
+        void paintOverChildren (juce::Graphics&) override;
         void showPopup (const juce::String& title, const juce::String& value, int ms = 1100);
 
         std::function<void (int)> onTabClicked, onRowClicked, onChipClicked;
@@ -105,5 +111,8 @@ namespace mcr7::ui
         juce::Colour ink() const;
         juce::Colour dim() const;
         juce::Colour bg() const;
+        juce::Colour hi() const;     // fond d'un element choisi
+        juce::Colour onHi() const;   // texte sur un element choisi
+        void paintTabs (juce::Graphics&, juce::Rectangle<int>);
     };
 }

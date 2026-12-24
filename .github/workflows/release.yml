@@ -1,4 +1,4 @@
-# Construit le MCR7 pour Windows et publie un zip numerote dans "Releases".
+# Construit le RMC7 pour Windows et publie un zip numerote dans "Releases".
 # Le numero de version vient de CMakeLists.txt (project(MCR7 VERSION x.y.z)).
 # Quand un nouveau numero arrive sur la branche main, la Release vX.Y.Z est creee
 # automatiquement. Un numero deja publie n'est pas republie.
@@ -43,10 +43,10 @@ jobs:
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          $dir = "MCR7-v$v-Windows"
+          $dir = "RMC7-v$v-Windows"
           New-Item -ItemType Directory -Path $dir | Out-Null
-          Copy-Item -Recurse "build/MCR7_artefacts/Release/VST3/MCR7.vst3" "$dir/MCR7.vst3"
-          Copy-Item "build/MCR7_artefacts/Release/Standalone/MCR7.exe" "$dir/MCR7.exe"
+          Copy-Item -Recurse "build/MCR7_artefacts/Release/VST3/RMC7.vst3" "$dir/RMC7.vst3"
+          Copy-Item "build/MCR7_artefacts/Release/Standalone/RMC7.exe" "$dir/RMC7.exe"
           Copy-Item "docs/LISEZMOI.txt" "$dir/LISEZMOI.txt"
           Compress-Archive -Path "$dir/*" -DestinationPath "$dir.zip"
 
@@ -56,7 +56,7 @@ jobs:
         with:
           tag_name: v${{ steps.ver.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: MCR7 v${{ steps.ver.outputs.version }}
-          files: MCR7-v${{ steps.ver.outputs.version }}-Windows.zip
+          name: RMC7 v${{ steps.ver.outputs.version }}
+          files: RMC7-v${{ steps.ver.outputs.version }}-Windows.zip
           body_path: docs/release-notes.md
           make_latest: true

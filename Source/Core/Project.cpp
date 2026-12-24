@@ -95,6 +95,7 @@ namespace mcr7
             motion[l].kind.store (o.motion[l].kind.load());
             motion[l].param.store (o.motion[l].param.load());
             motion[l].inst.store (o.motion[l].inst.load());
+            motion[l].lock.store (o.motion[l].lock.load());
             for (size_t k = 0; k < (size_t) kMaxSteps; ++k)
                 motion[l].v[k].store (o.motion[l].v[k].load());
         }
@@ -116,6 +117,10 @@ namespace mcr7
                 tone[s].len [n].store (o.tone[s].len [n].load());
             }
             tone[s].sta.store (o.tone[s].sta.load());
+            tone[s].prob.store (o.tone[s].prob.load());
+            tone[s].cond.store (o.tone[s].cond.load());
+            tone[s].sub.store (o.tone[s].sub.load());
+            tone[s].slide.store (o.tone[s].slide.load());
 
             for (size_t i = 0; i < (size_t) kDrumInsts; ++i)
             {
@@ -123,6 +128,7 @@ namespace mcr7
                 drum[s][i].mte.store (o.drum[s][i].mte.load());
                 drum[s][i].sub.store (o.drum[s][i].sub.load());
                 drum[s][i].sta.store (o.drum[s][i].sta.load());
+                drum[s][i].cond.store (o.drum[s][i].cond.load());
             }
         }
     }
@@ -407,6 +413,7 @@ namespace mcr7
                 mv.setProperty ("kind", lane.kind.load(), nullptr);
                 mv.setProperty ("param", lane.param.load(), nullptr);
                 mv.setProperty ("inst", lane.inst.load(), nullptr);
+                mv.setProperty ("lock", lane.lock.load(), nullptr);
                 mv.setProperty ("data", out.getMemoryBlock().toBase64Encoding(), nullptr);
                 cv.appendChild (mv, nullptr);
             }
@@ -426,6 +433,7 @@ namespace mcr7
                 for (auto& x : lane.v) x.store (in.isExhausted() ? Motion::kEmpty : in.readShort());
                 lane.param.store ((int) mv.getProperty ("param", 0));
                 lane.inst.store ((int) mv.getProperty ("inst", 0));
+                lane.lock.store ((bool) mv.getProperty ("lock", false));
                 lane.kind.store (juce::jlimit (0, (int) Motion::KitMfx, (int) mv.getProperty ("kind", 0)));
             }
         }
@@ -461,6 +469,43 @@ namespace mcr7
             return out.getMemoryBlock().toBase64Encoding();
         }
 
+        // reglages de pas ajoutes en v0.14 (conditions, probabilite, roulement, glisse)
+        juce::String packExtra (const Clip& c)
+        {
+            juce::MemoryOutputStream out;
+            for (int s = 0; s < kMaxSteps; ++s)
+            {
+                auto& t = c.tone[(size_t) s];
+                out.writeByte ((char) t.prob.load());
+                out.writeByte ((char) t.cond.load());
+                out.writeByte ((char) t.sub.load());
+                out.writeByte ((char) t.slide.load());
+                for (int i = 0; i < kDrumInsts; ++i)
+                    out.writeByte ((char) c.drum[(size_t) s][(size_t) i].cond.load());
+            }
+            return out.getMemoryBlock().toBase64Encoding();
+        }
+
+        void unpackExtra (Clip& c, const juce::String& data)
+        {
+            juce::MemoryBlock mb;
+            if (! mb.fromBase64Encoding (data)) return;
+            const auto* p = static_cast<const uint8_t*> (mb.getData());
+            const size_t size = mb.getSize();
+            size_t pos = 0;
+            auto next = [&] (uint8_t def) -> uint8_t { return pos < size ? p[pos++] : def; };
+            for (int s = 0; s < kMaxSteps; ++s)
+            {
+                auto& t = c.tone[(size_t) s];
+                t.prob.store (juce::jmin<uint8_t> (100, next (100)));
+                t.cond.store (juce::jmin<uint8_t> (Trig::kNumConds - 1, next (0)));
+                t.sub.store (juce::jlimit<uint8_t> (1, 4, next (1)));
+                t.slide.store (next (0) ? 1 : 0);
+                for (int i = 0; i < kDrumInsts; ++i)
+                    c.drum[(size_t) s][(size_t) i].cond.store (juce::jmin<uint8_t> (Trig::kNumConds - 1, next (0)));
+            }
+        }
+
         void unpackClip (Clip& c, const juce::String& data, bool drum)
         {
             juce::MemoryBlock mb;
@@ -481,7 +526,7 @@ namespace mcr7
                         auto& d = c.drum[(size_t) s][(size_t) i];
                         d.vel.store (juce::jmin<uint8_t> (127, next()));
                         d.mte.store (juce::jmin<uint8_t> (100, next()));
-                        d.sub.store (juce::jlimit<uint8_t> (1, 3, next()));
+                        d.sub.store (juce::jlimit<uint8_t> (1, 4, next()));
                         d.sta.store ((int8_t) juce::jlimit (-50, 50, (int) (int8_t) next()));
                     }
                 }
@@ -658,6 +703,7 @@ namespace mcr7
                 {
                     cv.setProperty ("tone", packClip (clip, false), nullptr);
                     cv.setProperty ("drum", packClip (clip, true), nullptr);
+                    cv.setProperty ("extra", packExtra (clip), nullptr);
                 }
                 writeMotion (cv, clip);
                 if (auto* lp = clip.loop.load()) cv.setProperty ("loop", lp->path, nullptr);
@@ -761,6 +807,7 @@ namespace mcr7
                 readParams (child, clipDefs, clip.settings);
                 if (child.hasProperty ("tone")) unpackClip (clip, child.getProperty ("tone").toString(), false);
                 if (child.hasProperty ("drum")) unpackClip (clip, child.getProperty ("drum").toString(), true);
+                if (child.hasProperty ("extra")) unpackExtra (clip, child.getProperty ("extra").toString());
                 readMotion (child, clip);
                 auto cs = child.getChildWithName ("CSOUND");
                 if (cs.isValid())

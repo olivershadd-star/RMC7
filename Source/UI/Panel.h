@@ -39,7 +39,7 @@ namespace mcr7::ui
     {
     public:
         PanelButton (juce::String text, juce::String shiftText = {})
-            : label (std::move (text)), shiftLabel (std::move (shiftText)) {}
+            : label (std::move (text)), shiftLabel (std::move (shiftText)) { ledColour = Colours::accent; }
 
         bool lit = false;
         bool blink = false;
@@ -48,7 +48,9 @@ namespace mcr7::ui
         juce::String symbol;     // dessin a la place du texte : "play", "rec", "<", ">"
 
         std::function<void (const juce::ModifierKeys&)> onClick;
-        std::function<void()> onSubClick;   // le petit bouton du dessous (ancienne fonction SHIFT)
+        std::function<void()> onSubClick;   // (ancien petit bouton SHIFT, plus dessine)
+        std::function<void()> onRelease;    // bouton relache (FILL)
+        float fontSize = 12.5f;
 
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;
@@ -89,6 +91,8 @@ namespace mcr7::ui
         Knob();
         juce::Slider slider;
         juce::String caption;
+        juce::String valueText;    // valeur ecrite sous le potard
+        bool showValue = false;    // reserve la place de la valeur
         bool captionAbove = false;
         void resized() override;
         void paint (juce::Graphics&) override;

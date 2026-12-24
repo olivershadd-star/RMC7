@@ -36,7 +36,7 @@ namespace mcr7
     constexpr int kMatrixSlots   = 4;
     constexpr int kStepLfoSteps  = 16;
     constexpr int kMfxParams     = 10;
-    constexpr int kMotionLanes   = 8;
+    constexpr int kMotionLanes   = 16;  // MOTION + LOCKS par clip
 
     // --------------------------------------------------------------- TONE : reglages communs
     namespace ToneP

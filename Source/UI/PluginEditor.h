@@ -8,7 +8,9 @@
 
 namespace mcr7::ui
 {
-    // Facade du MCR7. La logique suit celle du MC-101 :
+    class SeqGrid; class TrackStrip; class ClipGrid; class LockList; class MixerView; class BpmBox;
+
+    // Facade du RMC7 (v0.14). La logique suit celle du MC-101 :
     //   un bouton seul choisit ce que font les C1-C4 ou les pads,
     //   SHIFT + ce bouton ouvre son menu.
     class MCR7Editor : public juce::AudioProcessorEditor,
@@ -28,7 +30,10 @@ namespace mcr7::ui
         bool keyPressed (const juce::KeyPress&) override;
 
     private:
+        friend class SeqGrid; friend class TrackStrip; friend class ClipGrid; friend class LockList;
+        friend class MixerView; friend class BpmBox;
         enum class PadMode { Clip, Seq, Note, Scatter, Scene };
+        enum class View { Seq, Menu, Mixer, Files };
         enum class Bank { Sound, Env, Filter, Mod, Fx };
 
         // Liaison d'un potentiometre C1-C4 a un parametre
@@ -146,9 +151,9 @@ namespace mcr7::ui
         juce::Component content;   // facade a taille fixe, mise a l'echelle
         static constexpr int kFaderX = 298, kFaderW = 80;   // 6 colonnes de faders
         static constexpr int kCtrlX  = 788;                  // debut de la zone CONTROL
-        static constexpr int kW = 1460;                 // largeur de la facade (format MC-101 : env. 2,4 x plus large que haute)
-        static constexpr int kDetailH = 230;            // ecran 2 (optionnel) au-dessus
-        static constexpr int kPanelH = 790;             // facade facon MC-101, avec un grand ecran
+        static constexpr int kW = 1600;                 // facade v0.14 (format large, comme PROTEON)
+        static constexpr int kDetailH = 230;            // ecran 2 (plus utilise)
+        static constexpr int kPanelH = 960;
         bool showDetail = false;                        // bouton ECRAN 2
         int curH() const { return kPanelH + (showDetail ? kDetailH : 0); }
         int panelTop() const { return showDetail ? kDetailH : 0; }
@@ -200,8 +205,8 @@ namespace mcr7::ui
         struct BrowserBank { juce::String name; std::vector<BrowserEntry> items; };
         std::vector<BrowserBank> brBanks;
         int brBanksType = -1, brBanksTrack = -1;
-        std::array<int, kNumTracks> brView { 0, 0, 0, 0 }, brLoadedBank { -1, -1, -1, -1 }, brLoadedItem { -1, -1, -1, -1 };
-        std::array<int, kNumTracks> brPage { 0, 0, 0, 0 };
+        std::array<int, kNumTracks> brView {}, brLoadedBank { -1, -1, -1, -1, -1, -1 }, brLoadedItem { -1, -1, -1, -1, -1, -1 };
+        std::array<int, kNumTracks> brPage {};
         void rebuildBrowser (bool force = false);
         void browserLoad (int bank, int item);
         void browserStep (int what, int delta);
@@ -235,9 +240,75 @@ namespace mcr7::ui
         std::array<int, kNumPads> heldNotes {};
         std::array<bool, kNumPads> padHeld {};
         int lastGeneration = -1;
-        std::array<int, kNumTracks> soundClipShown { -1, -1, -1, -1 };   // Sound Src CLIP : clip dont le nom est affiche
+        std::array<int, kNumTracks> soundClipShown { -1, -1, -1, -1, -1, -1 };   // Sound Src CLIP : clip dont le nom est affiche
         void syncClipSoundNames();
         std::vector<double> tapTimes;
         int blinkCounter = 0;
+
+        // ================================================================ v0.14 : atelier
+        View view = View::Seq, lastView = View::Seq;
+        void showView (View v);
+        std::unique_ptr<SeqGrid> seqGrid;
+        std::unique_ptr<MixerView> mixerView;
+        std::array<std::unique_ptr<TrackStrip>, kNumTracks> strips;
+        std::unique_ptr<ClipGrid> clipGrid;
+        std::unique_ptr<LockList> lockList;
+        std::unique_ptr<BpmBox> bpmBox;
+        PanelButton btnStop { "" }, btnTap { "TAP" }, btnUndo { "ANNULER" }, btnRedo { "REFAIRE" },
+                    btnOpen { "OUVRIR" }, btnSave { "SAUVER" }, btnScenePads { "SCENES" },
+                    btnTrig { "TRIG" }, btnLocks { "LOCKS" }, btnGenerate { "GENERER" }, btnFill { "FILL" },
+                    btnMotion { "MOTION" }, btnRange { "DEBUT/FIN" };
+        std::array<std::unique_ptr<PanelButton>, 4> scopeBtns;
+        std::array<std::unique_ptr<PanelButton>, 8> editBtns;
+        juce::Label helpLine;
+        std::array<Knob, 8> stepKnobs;
+        struct StepKnob { juce::String name; int min = 0, max = 127; std::function<int()> get; std::function<void (int)> set;
+                          std::function<juce::String (int)> fmt; bool valid() const { return (bool) get; } };
+        std::array<StepKnob, 8> stepBindings;
+        void bindStepKnobs();
+        void refreshStepPanel();
+        void refreshHelp();
+
+        // pas choisi dans la grille (et ligne : instrument DRUM / note TONE)
+        int gridStep = -1;
+        int gridNote = 60;          // note choisie (piano roll)
+        int rollBase = 48;          // note du bas du piano roll
+        bool lockMode = false;      // LOCKS : C1-C4 n'agissent que sur le pas choisi
+        bool lockDragging = false;
+        int editScope = 1;          // 0 PAS, 1 LIGNE, 2 PISTE, 3 SCENE
+        int selScene = 0;
+
+        // verrous de pas (LOCKS) : lignes de MOTION marquees lock
+        MotionLane* findLock (Clip& c, int kind, int param, int inst, bool create);
+        int  lockValue (int kind, int param, int inst) ;   // valeur au pas choisi (kEmpty = aucune)
+        void setLock (int kind, int param, int inst, int value);
+        void clearLock (MotionLane& lane, int step);
+        bool stepHasLock (const Clip& c, int step, int inst) const;
+
+        // edition
+        void editAction (int action);      // 0 COPIER 1 COLLER 2 EFFACER 3 VIDER 4 <DECALER 5 DECALER> 6 INVERSER 7 DOUBLER
+        void showGenerateMenu();
+        void generate (int kind, int amount);
+        struct Clipboard
+        {
+            int kind = -1;                                  // 0 pas, 1 ligne, 2 piste, 3 scene
+            bool drum = false;
+            std::array<uint8_t, kDrumInsts * 5> col {};     // pas DRUM (vel, mte, sub, sta, cond)
+            std::array<int, kNotesPerStep * 3 + 5> step {}; // pas TONE
+            std::vector<std::array<int, 5>> row;            // ligne DRUM
+            std::unique_ptr<Clip> clip;
+            std::array<int8_t, kNumTracks> scene {};
+        } clipboard;
+
+        // annuler / refaire (64 fois)
+        struct Undo { int track = 0, clip = 0; std::unique_ptr<Clip> data; };
+        std::vector<Undo> undoStack, redoStack;
+        void pushUndo (int track);
+        void undo();
+        void redo();
+        void launchClip (int t, int c);
+        void toggleMute (int t);
+        void toggleSolo (int t);
+        juce::File lastProjectFile;
     };
 }

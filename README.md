@@ -1,67 +1,76 @@
-# MCR7 — groovebox 6 pistes pour Ableton
+# RMC7 — groovebox 6 pistes pour Ableton
 
-**MCR7** est une groovebox en plugin (VST3) et en application autonome, gratuite, publiée par **ANKS Labs**.
-Elle reprend l'organisation et la logique de navigation d'une groovebox matérielle (6 pistes ici, 16 clips par piste) : un bouton seul choisit ce que font les boutons ou les pads, **SHIFT + ce bouton** ouvre son menu.
+**RMC7** (anciennement MCR7) est une groovebox en plugin (VST3) et en application autonome, gratuite, publiée par **ANKS Labs**.
+6 pistes, 16 clips par piste, un séquenceur pas à pas développé (réglages par pas, conditions, LOCKS, générateur), un grand écran de travail, l'habit commun des machines ANKS Labs.
 
 La machine comprend une **banque ANKS de 328 sons**, dont 200 presets orientés techno, industriel et ambient, ainsi que **20 kits de batterie synthétisés**. Tu peux aussi charger tes propres samples et sauvegarder tes sons et tes kits.
 
-[![Télécharger la dernière version](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-derni%C3%A8re%20version-35d0c0?style=for-the-badge)](../../releases/latest)
+[![Télécharger la dernière version](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-derni%C3%A8re%20version-e33d49?style=for-the-badge)](../../releases/latest)
 
 ---
 
 ## Installation (Windows)
 
-1. Clique sur le bouton **Télécharger** ci-dessus, puis sur le fichier `MCR7-vX.Y.Z-Windows.zip`.
+1. Clique sur le bouton **Télécharger** ci-dessus, puis sur le fichier `RMC7-vX.Y.Z-Windows.zip`.
 2. Fais un clic droit sur le zip → **Extraire tout**.
-3. Copie le dossier **`MCR7.vst3`** dans :
+3. Copie le dossier **`RMC7.vst3`** dans :
    `C:\Program Files\Common Files\VST3`
    (Windows demande une confirmation d'administrateur : accepte.)
+   Tu avais le **MCR7** ? Supprime l'ancien dossier `RMC7.vst3` : c'est la même machine, renommée. Tes sets Ableton la retrouvent.
 4. Ouvre Ableton Live → **Préférences** → **Plug-ins** → active **Utiliser le dossier système VST3** → clique **Rescanner**.
-5. Le MCR7 apparaît dans **Plug-ins → ANKS Labs**. Glisse-le sur une piste MIDI.
+5. Le RMC7 apparaît dans **Plug-ins → ANKS Labs**. Glisse-le sur une piste MIDI.
 
-Tu veux juste l'essayer sans Ableton ? Lance **`MCR7.exe`** (application autonome). Choisis ta carte son dans **Options → Audio/MIDI Settings**.
+Tu veux juste l'essayer sans Ableton ? Lance **`RMC7.exe`** (application autonome). Choisis ta carte son dans **Options → Audio/MIDI Settings**.
 
-> Windows peut afficher « Windows a protégé votre ordinateur » au premier lancement de `MCR7.exe` : clique **Informations complémentaires → Exécuter quand même**. Le programme n'est pas signé, c'est tout.
+> Windows peut afficher « Windows a protégé votre ordinateur » au premier lancement de `RMC7.exe` : clique **Informations complémentaires → Exécuter quand même**. Le programme n'est pas signé, c'est tout.
+
+Tes fichiers sont dans **Documents/RMC7** (sons, kits, samples, boucles, projets). Au premier lancement, ton ancien dossier Documents/MCR7 y est recopié.
 
 ---
 
-## Prise en main en 2 minutes
+## La façade
 
-La façade reprend l'agencement du MC-101, au format rectangle, mais elle est pensée pour la **souris et le clavier** : un grand écran au centre, et chaque fonction a son propre bouton (plus besoin de SHIFT).
-
-**Le grand écran**
-- En haut : les **6 pistes**. Clique sur une piste pour la choisir (ou touches **1** à **6**).
-  - Piste 1 : **DRUM** ; pistes 2 et 3 : **TONE** ; pistes 4, 5 et 6 : **au choix** (TONE, DRUM, SAMPLER ou LOOPER, clic droit sur la piste).
-  - Au départ : 4 = TONE, 5 = DRUM (kit INDUS), 6 = SAMPLER.
-- Dessous : les **onglets** pour aller partout : SONS, EDIT SON, CLIP, PISTE, NOTE/ARP, EFFETS, SCATTER, SCENES, REC, PROJET.
-- **SONS** : à gauche les **banques** (DARK BASS, INDUS, DRONE…, ou les kits pour une piste batterie), à droite les **sons de la banque**. Un clic charge le son. **< BANQUE / BANQUE >** et **< SON / SON >** pour avancer pas à pas (ou les flèches du clavier : gauche/droite = son, haut/bas = banque).
-- Dans un menu : clique sur une section à gauche, puis sur un réglage ; **< >** au bout de la ligne (ou les flèches **◄ ►** de la croix CURSOR, ou gauche/droite au clavier) changent la valeur ; **▲ ▼** changent de ligne ; un 2e clic ou **ENTER** lance une action.
-
-**Les boutons** : la fonction écrite sous chaque bouton est maintenant **un petit bouton à part** (EDIT, TAP, WRITE, SETTING, F/L…). Le **clic droit** sur un bouton ou un pad fait aussi la deuxième fonction.
-
-| Tu veux… | Fais… |
+| Zone | Ce qu'on y fait |
 | --- | --- |
-| Lancer / arrêter | **▶** (ou barre d'espace). Dans Ableton, le transport d'Ableton pilote la machine. |
-| Choisir une piste | Clic sur la piste dans l'écran, ou **TRACK SEL**. Clic droit sur TRACK SEL = arrêter / relancer la piste. |
-| **Changer de son** | Onglet **SONS** : **▲ ▼** passent au son précédent / suivant, **◄ ►** changent de banque (ou clic sur une banque puis sur un son). Le son change tout de suite, même pendant la lecture : tu écoutes. **ENTER** (ou 2e clic sur le son) = **je le garde**. Si tu changes de page, de piste ou fais EXIT sans ENTER, la piste reprend son son d'avant. Pareil pour les kits et les samples. |
-| Programmer un rythme | Piste batterie → **SEQ** → pads 1-16 = pas 1-16. **clic droit sur ◄ ►** choisit l'instrument. |
-| Éditer un pas | **Clic droit sur un pad** en mode SEQ → C1-C4 = NOTE / VEL / STA / LEN (ou VEL / STA / MTE / SUB). |
-| Jouer des notes | **NOTE** → clavier imprimé sur les pads (rangée du bas C D E F G A B C, dièses au-dessus, **OCT-** / **OCT+**). |
-| Enregistrer pas à pas | **●** à l'arrêt, mode **NOTE** : chaque pad écrit une note et avance ; **REST/TIE** avance (clic droit = lier). |
-| Changer de clip | **CLIP** → clic sur un pad. Le changement se fait à la mesure suivante. |
-| Régler le son | **SOUND / ENV / FILTER / MOD / FX** choisissent ce que font les boutons **C1-C4** (voir plus bas). |
-| Changer le type d'une piste | **Clic droit sur la piste 4, 5 ou 6** dans l'écran : TONE, DRUM, LOOPER ou SAMPLER. |
-| Éditer en profondeur | Onglet **EDIT SON** (ou le petit bouton **EDIT** sous SOUND). |
-| Scènes | **CLIP** deux fois → pads = scènes. Clic = rappeler, clic droit = mémoriser. Onglet **SCENES** pour l'enchaînement. |
-| SCATTER | **SCATTER** → pads 1-10 = type, **clic droit sur ◄ ►** = profondeur, pad 16 = OFF. |
-| Enregistrer une boucle | Piste LOOPER, **clic droit sur ◄ ►** = longueur, **REC** puis **▶**. Les WAV vont dans Documents/MCR7/Loops. |
-| Effet global | **MULTI FX** l'allume, **FX PRM** / **FX DEPTH** le pilotent, onglet **EFFETS** pour le choisir. |
-| Charger un sample | Glisse un WAV sur un pad (batterie) ou sur la machine (synthé : oscillateur PCM ; LOOPER : la boucle ; SAMPLER : le sample). |
-| Enregistrer le projet | Petit bouton **WRITE** sous TEMPO. Le projet est aussi sauvé avec ton set Ableton. |
+| **Barre du haut** | STOP, PLAY, enregistrement, **BPM** (glisser, molette, double-clic = menu), TAP, scène en cours, niveau MASTER et volume, **ANNULER / REFAIRE**, **OUVRIR / SAUVER**. |
+| **PISTES** (à gauche) | Les 6 pistes : clic = choisir, **clic droit = type** (TONE, DRUM, SAMPLER, LOOPER pour les pistes 4 à 6), **S** = solo, **M** = muet. Dessous : les 16 clips de la piste (clic = lancer, re-clic = arrêter, clic droit = le choisir pour l'éditer). |
+| **Grand écran** | Les onglets **SEQUENCE**, **SON**, **MIXER**, **SCENES**, **FICHIERS**, puis les menus CLIP, PISTE, NOTE/ARP, EFFETS, SCATTER, REC, PROJET. |
+| **PAS CHOISI** (à droite) | Les 8 réglages du pas choisi dans la grille, ses **LOCKS**, **MOTION**, **GENERER**, **FILL**. |
+| **EDITION** | Choisis sur quoi tu agis (**PAS**, **LIGNE**, **PISTE**, **SCENE**), puis COPIER, COLLER, EFFACER, VIDER LE CLIP, DÉCALER, INVERSER, DOUBLER. |
+| **SON** | Les 5 rangées **SOUND / ENV / FILTER / MOD / FX** et les potards C1-C4. Dans un menu, C1-C4 règlent les 4 réglages encadrés. |
+| **PADS** | **JOUER**, **PAS**, **CLIPS**, **SCÈNES**, **SCATTER** : ce que font les 16 pads. |
+| **Ligne d'aide** (tout en bas) | Dit ce que fait l'élément sous la souris. |
+
+### Le séquenceur (onglet SEQUENCE)
+- **Batterie** : une ligne par pad. **Clic = poser un coup**, **clic droit = l'effacer**, **glisser = peindre ou gommer**, molette = vélocité. Clic sur un nom = choisir l'instrument et l'entendre. **VIDER** efface la ligne.
+- **Synthé / sampler** : un piano roll. **Clic = poser une note**, tire vers la droite pour la rallonger, clic droit = l'effacer. Molette sur le clavier (ou OCTAVE - / +) pour monter ou descendre.
+- Sous la grille : les **vélocités** (glisse la souris sur les barres), les pages de 16 pas (jusqu'à 128 pas), la **LONGUEUR** du clip (clic droit sur - / + : 16 pas d'un coup), DÉBUT/FIN.
+- **Le pas choisi** (clic sur un pas, ou les flèches du clavier) s'affiche à droite :
+  - batterie : PITCH, VÉLOCITÉ, DECAY, PROBABILITÉ, CONDITION, DÉCALAGE, ROULEMENT, GAIN ;
+  - synthé : NOTE, VÉLOCITÉ, DURÉE, PROBABILITÉ, CONDITION, DÉCALAGE, ROULEMENT, GLISSÉ.
+- **Conditions** : TOUJOURS, **FILL** (joue quand FILL est tenu), **!FILL**, **1ER** (seulement au premier passage), **!1ER**, et **A:B** (joue au passage A d'un cycle de B boucles : 1:2, 3:4, 2:8…).
+- **LOCKS** : allume LOCKS, puis tourne un potard C1-C4 : il ne change que le pas choisi (point doré dans la grille). Au pas suivant, le son reprend son réglage. La liste montre les LOCKS du pas, **x** pour en retirer un.
+- **GENERER** : rythme euclidien, hasard léger ou fort, accidents, vélocités, probabilités, roulements, conditions ou décalages au hasard. **Ctrl+Z** si ça ne plaît pas.
+
+### Clavier
+| Touche | Effet |
+| --- | --- |
+| Espace | Lecture / arrêt |
+| 1 à 6 | Choisir la piste |
+| Flèches | SEQUENCE : changer de pas (gauche/droite) et d'instrument ou de note (haut/bas). FICHIERS : son / banque. Menus : réglage / valeur. |
+| Entrée | FICHIERS : garder le son écouté. Menus : lancer l'action. |
+| Ctrl+Z / Ctrl+Y | Annuler / refaire (64 fois) |
+| Ctrl+C / Ctrl+V | Copier / coller (selon PAS, LIGNE, PISTE, SCENE) |
+| Suppr | Effacer |
+| Ctrl+S / Ctrl+O | Sauver / ouvrir |
+| Échap | Fermer le menu |
+
+### FICHIERS : écouter avant de garder
+**▲ ▼** passent au son précédent ou suivant, **◄ ►** changent de banque. Le son change tout de suite, même pendant la lecture. **ENTRÉE**, **GARDER** ou un 2e clic sur le son = je le garde. Si tu changes d'onglet ou de piste sans le garder, la piste reprend son son d'avant. Pareil pour les kits et les samples.
 
 ---
 
-## Ce que contient la machine (v0.11)
+## Ce que contient la machine
 
 **Les 5 rangées de C1-C4** (même logique pour toutes les pistes)
 | Rangée | C1 | C2 | C3 | C4 |
@@ -86,7 +95,7 @@ Batterie : en Env Mode NO-SUS, le son monte (ATTACK), descend vers SUSTAIN penda
 - **MATRIX** : vélocité, molette, aftertouch, CC74, note ou pitch bend vers 12 destinations.
 - Les boutons C1-C4 agissent sur tout le son à la fois (décalages de cutoff, résonance, enveloppes, LFO).
 - **Banque ANKS de 328 sons** : d'abord 200 sons sombres pour la techno lourde, l'industriel et l'ambient (DARK BASS, INDUS, DRONE, METAL, DIST LEAD, FM DARK, ATMOS, ORGANIC), puis les 128 sons de base. Sauvegarde de tes sons (`.mcr7tone`).
-- **CHORD** (14 accords, renversements) et **ARPEGGIO** (UP, DOWN, UP&DOWN, RANDOM, AS PLAYED, 1 à 4 octaves) par piste : SHIFT + NOTE (SETTING).
+- **CHORD** (14 accords, renversements) et **ARPEGGIO** (UP, DOWN, UP&DOWN, RANDOM, AS PLAYED, 1 à 4 octaves) par piste : onglet NOTE/ARP.
 
 **Piste DRUM : les instruments**
 - 16 instruments, chacun avec **3 couches** de samples (WAVE 1-3) : fondu selon la vélocité, accord, niveau, pan, début/fin, reverse, gain.
@@ -101,10 +110,10 @@ Batterie : en Env Mode NO-SUS, le son monte (ATTACK), descend vers SUSTAIN penda
 Le hat fermé coupe le hat ouvert.
 
 **Piste SAMPLER** (clic droit sur la piste → SAMPLER)
-- Un sample par piste, pris dans `Documents/MCR7/Samples` (ou tes boucles de `Documents/MCR7/Loops`) depuis l'onglet SONS, ou glissé sur la machine.
+- Un sample par piste, pris dans `Documents/RMC7/Samples` (ou tes boucles de `Documents/RMC7/Loops`) depuis l'onglet SONS, ou glissé sur la machine.
 - **KEY** : le sample se joue au clavier des pads, **ROOT** = la note où il sonne à sa hauteur d'origine. LOOP, REVERSE, START / END.
 - **SLICE** : le sample est coupé en 4, 8 ou 16 tranches, une par pad ; le séquenceur rejoue les tranches.
-- ADSR, filtre avec enveloppe, DRIVE, TONE, effet, reverb et delay comme les autres pistes. Réglages complets : onglet **EDIT SON**.
+- ADSR, filtre avec enveloppe, DRIVE, TONE, effet, reverb et delay comme les autres pistes. Réglages complets : onglet **SON**.
 
 **Effets (MULTI FX)** : 30 effets qui sculptent le son
 - Filtres : SUPER FILTER, MULTI MODE FILTER, STEP FILTER, ISOLATOR
@@ -114,31 +123,31 @@ Le hat fermé coupe le hat ouvert.
 - Répétitions : DJFX LOOPER, BPM LOOPER (beat repeat), SLICER, RING MODULATOR
 - Modulation : CHORUS, FLANGER, PHASER, AUTO WAH, TREMOLO, AUTO PAN
 - Dynamique et autres : COMPRESSOR, LIMITER, 3BAND EQ, PITCH SHIFTER
-- Un effet par son (TONE EDIT → MFX), un par kit (KIT EDIT → MFX) et un global sur le bouton **MULTI FX**, piloté par **FX PRM** et **FX DEPTH**.
+- Un effet par son (TONE EDIT → MFX), un par kit (KIT EDIT → MFX) et un global (onglet **MIXER** : EFFET GÉNÉRAL et ses deux potards ; onglet EFFETS pour le choisir).
 
 **MASTER** (PROJECT → M.EQ / M.COMP) : EQ 3 bandes et compresseur sur toute la sortie (ils s'appliquent aussi aux boucles en RESAMPLE).
 
-**Compresseur par piste** (TRACK SEL EDIT → COMP) : seuil, ratio, attaque, relâchement, gain. Idéal pour tasser une batterie.
+**Compresseur par piste** (onglet PISTE → COMP) : seuil, ratio, attaque, relâchement, gain. Idéal pour tasser une batterie.
 
-**Un son par clip** (TRACK SEL EDIT → Sound Src CLIP) : chaque clip garde son propre son (Tone ou kit) ; changer de clip change le son. Au passage en CLIP, tous les clips partent du son actuel de la piste.
+**Un son par clip** (onglet PISTE → Sound Src CLIP) : chaque clip garde son propre son (Tone ou kit) ; changer de clip change le son. Au passage en CLIP, tous les clips partent du son actuel de la piste.
 
-**SCATTER** : 10 effets de lecture calés sur le tempo (STUTTER, REPEAT, REVERSE, GATE, TAPE STOP, HALF SPEED, ROLL, BREAK, GLITCH, CHAOS). Appuie sur **SCATTER**, puis sur un pad 1 à 10 ; **clic droit sur ◄ ►** règle la profondeur (1 à 10), le pad 16 coupe. SHIFT + SCATTER choisit les pistes concernées.
+**SCATTER** : 10 effets de lecture calés sur le tempo (STUTTER, REPEAT, REVERSE, GATE, TAPE STOP, HALF SPEED, ROLL, BREAK, GLITCH, CHAOS). Bloc PADS → **SCATTER**, puis un pad 1 à 10 ; la profondeur (1 à 10) se règle dans l'onglet SCATTER, le pad 16 coupe. Onglet SCATTER : les pistes concernées.
 
-**Piste LOOPER** : une piste peut devenir LOOPER (TRACK SEL EDIT → Type). Elle enregistre en boucle la sortie de la machine (RESAMPLE) ou l'entrée audio (INPUT), calée sur le tempo.
+**Piste LOOPER** : une piste peut devenir LOOPER (clic droit sur la piste, pistes 4 à 6). Elle enregistre en boucle la sortie de la machine (RESAMPLE) ou l'entrée audio (INPUT), calée sur le tempo.
 - **clic droit sur ◄ ►** choisit la longueur : 1, 2, 4, 8 ou 16 mesures.
 - **REC** arme l'enregistrement, qui démarre à la mesure suivante ; la boucle se rejoue toute seule ensuite.
 - Glisse un WAV sur la machine pour le charger dans le clip en cours : la longueur en mesures est devinée.
-- Chaque boucle enregistrée est gardée en WAV 24 bits dans `Documents/MCR7/Loops` (nom = projet, piste, tempo, mesures).
-- SHIFT + SOUND : LOOPER EDIT (source, longueur, charger, effacer, ouvrir le dossier des boucles, MFX).
+- Chaque boucle enregistrée est gardée en WAV 24 bits dans `Documents/RMC7/Loops` (nom = projet, piste, tempo, mesures).
+- Onglet SON : LOOPER EDIT (source, longueur, charger, effacer, ouvrir le dossier des boucles, MFX).
 - **Play Mode** : STRETCH (par défaut) garde la hauteur quand le tempo change ; TAPE fait comme une bande (la hauteur suit le tempo). **Pitch** transpose la boucle de -12 à +12 demi-tons en STRETCH.
 - **Rec Mode** : OVERDUB (par défaut) enregistre par-dessus la boucle existante, REPLACE la remplace.
-- **SLICE** : coupe la boucle en 16 tranches posées sur les pads d'une autre piste (qui devient DRUM), avec le motif qui la rejoue. Tu peux ensuite déplacer, couper ou répéter les tranches dans le SEQ. Les tranches sont aussi gardées en WAV dans `Documents/MCR7/Loops/Slices`.
+- **SLICE** : coupe la boucle en 16 tranches posées sur les pads d'une autre piste (qui devient DRUM), avec le motif qui la rejoue. Tu peux ensuite déplacer, couper ou répéter les tranches dans le SEQ. Les tranches sont aussi gardées en WAV dans `Documents/RMC7/Loops/Slices`.
 
-**SCENES** : appuie deux fois sur **CLIP**, les pads deviennent 16 scènes. **SHIFT + pad** mémorise les clips en cours et le tempo, **pad** rappelle la scène à la mesure suivante. **SHIFT + CLIP** (en mode SCENE) : **SCENE CHAIN** joue les scènes à la suite (de Start à End), chacune pendant son nombre de mesures. C'est le mode morceau.
+**SCENES** : bloc PADS → **SCÈNES**, les pads deviennent 16 scènes. **Clic droit sur un pad** mémorise les clips en cours et le tempo, **clic** rappelle la scène à la mesure suivante. Onglet **SCENES** : **SCENE CHAIN** joue les scènes à la suite (de Start à End), chacune pendant son nombre de mesures. C'est le mode morceau.
 
-**FIRST/LAST STEP** (SHIFT + SEQ) : ne joue qu'une partie du clip, par exemple les pas 5 à 8.
+**FIRST/LAST STEP** (bouton DÉBUT/FIN sous la grille) : ne joue qu'une partie du clip, par exemple les pas 5 à 8.
 
-**MOTION** : les mouvements des boutons C1-C4 s'enregistrent pas à pas (REC + PLAY, puis tourne un bouton). Le **MOTION DESIGNER** (SHIFT + MOD) dessine une courbe (SIN, TRI, SAW, SQR, RND, COS) sur un bouton.
+**MOTION** : les mouvements des boutons C1-C4 s'enregistrent pas à pas (REC + PLAY, puis tourne un bouton). Le **MOTION DESIGNER** (bouton MOTION, à droite) dessine une courbe (SIN, TRI, SAW, SQR, RND, COS) sur un bouton.
 
 **Séquenceur et projet**
 - 6 pistes, 16 clips par piste, jusqu'à 128 pas (Scale, Mode, Shuffle, Transpose).

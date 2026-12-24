@@ -713,6 +713,68 @@ int main (int argc, char** argv)
         if (! oks) { ++presetFail; std::printf ("  SAMPLER <-- A VERIFIER\n"); }
     }
 
+    // ---------------------------------------------------------- v0.14 : conditions, FILL, LOCKS
+    {
+        auto prp = std::make_unique<Project>(); auto& pr = *prp;
+        for (int t = 1; t < kNumTracks; ++t) pr.tracks[(size_t) t].running.store (false);
+        auto& c = pr.tracks[0].clips[0];
+        c.settings.set (clipDefs, ClipP::StepLen, 16);
+        c.drum[0][8].vel.store (120);  c.drum[0][8].cond.store (5);    // 1:2 -> boucles 0, 2
+        c.drum[4][8].vel.store (120);                                  // toujours
+        c.drum[8][8].vel.store (120);  c.drum[8][8].cond.store (1);    // FILL seulement
+        c.drum[12][8].vel.store (120);                                 // LOCK : gain 0 sur ce pas
+        auto& lane = c.motion[0];
+        lane.clear(); lane.param.store (DrumP::Level); lane.inst.store (8); lane.lock.store (true); lane.kind.store (Motion::DrumInst);
+        lane.v[12].store (0);
+        pr.tracks[0].insts[8].p.set (drumDefs, DrumP::AenvD, 180);   // coup court : pas de queue d'un pas sur l'autre
+        pr.tracks[0].insts[8].p.set (drumDefs, DrumP::AenvR, 20);
+        const int levelBefore = pr.tracks[0].insts[8].p.get (DrumP::Level);
+
+        MachineEngine en (pr);
+        en.prepare (sr, block);
+        UiEvent e; e.kind = UiEvent::Play; en.push (e);
+        const double bpm = pr.global.get (GlobalP::Bpm);
+        const double stepSec = 60.0 / bpm / 4.0;
+        const int total = (int) (4 * 16 * stepSec * sr) + block;
+        std::vector<float> outL ((size_t) total + block, 0.0f);
+        juce::AudioBuffer<float> b (2, block); juce::MidiBuffer m;
+        int pos = 0;
+        bool levelDuring = false;
+        while (pos < total)
+        {
+            b.clear();
+            en.process (b, m, host);
+            for (int i = 0; i < block; ++i) outL[(size_t) (pos + i)] = b.getSample (0, i);
+            pos += block;
+            if (pr.tracks[0].insts[8].p.get (DrumP::Level) == 0) levelDuring = true;
+        }
+        auto peakAt = [&] (int loop, int step)
+        {
+            const int s0 = (int) ((loop * 16 + step) * stepSec * sr);
+            float pk = 0.0f;
+            for (int i = s0; i < s0 + (int) (stepSec * sr * 0.8) && i < (int) outL.size(); ++i) pk = std::max (pk, std::abs (outL[(size_t) i]));
+            return pk;
+        };
+        const float a0 = peakAt (0, 0), a1 = peakAt (1, 0), a2 = peakAt (2, 0), a3 = peakAt (3, 0);
+        const float always = peakAt (1, 4), fillStep = peakAt (1, 8), locked = peakAt (1, 12);
+        UiEvent st; st.kind = UiEvent::Stop; en.push (st);
+        b.clear(); en.process (b, m, host);
+        const int levelAfter = pr.tracks[0].insts[8].p.get (DrumP::Level);
+        std::printf ("conditions : 1:2 -> %.2f %.2f %.2f %.2f ; toujours %.2f ; FILL (non tenu) %.3f ; LOCK gain 0 %.3f ; gain %d -> %d apres arret\n",
+                     a0, a1, a2, a3, always, fillStep, locked, levelBefore, levelAfter);
+        const bool okc = a0 > 0.05f && a1 < a0 * 0.1f && a2 > 0.05f && a3 < a0 * 0.1f && always > 0.05f && fillStep < always * 0.1f
+                      && locked < always * 0.1f && levelDuring && levelAfter == levelBefore;
+        if (! okc) { ++presetFail; std::printf ("  CONDITIONS / LOCKS <-- A VERIFIER\n"); }
+
+        // sauvegarde des nouveaux reglages de pas
+        auto p2 = std::make_unique<Project>();
+        p2->fromValueTree (pr.toValueTree());
+        const auto& c2 = p2->tracks[0].clips[0];
+        const bool saved = c2.drum[0][8].cond.load() == 5 && c2.motion[0].lock.load() && c2.motion[0].v[12].load() == 0;
+        std::printf ("sauvegarde conditions / locks : %s\n", saved ? "ok" : "ECHEC");
+        if (! saved) ++presetFail;
+    }
+
     // ---------------------------------------------------------- charge processeur : 6 pistes, 8 notes tenues chacune
     {
         auto prPtr = std::make_unique<Project>(); auto& pr = *prPtr;

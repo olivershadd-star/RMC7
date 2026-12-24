@@ -270,11 +270,13 @@ namespace mcr7
         for (auto& pe : pending) pe.used = false;
         for (auto& r : recNotes) r.used = false;
         for (auto& ps : playStep) ps.store (-1);
+        for (auto& k0 : loopK0) k0 = -1;
         position.store (ppq);
     }
 
     void MachineEngine::stopPlayback()
     {
+        releaseLocks();
         for (int t = 0; t < kNumTracks; ++t) arpRelease (t, 0.0, 0);
         running = false;
         for (auto& tn : tones) tn.allNotesOff();
@@ -716,6 +718,18 @@ namespace mcr7
         }
     }
 
+    long long MachineEngine::loopOf (int t, const Clip& clip, long long k)
+    {
+        // nombre de boucles du clip depuis PLAY (pour les conditions 1ER, A:B)
+        auto& k0 = loopK0[(size_t) t];
+        if (k0 < 0 || k < k0) k0 = k;
+        const int Lc = juce::jmax (1, clip.settings.get (ClipP::StepLen));
+        const int F = juce::jlimit (1, Lc, clip.settings.get (ClipP::FirstStep));
+        const int L = juce::jmax (1, Lc - F + 1);
+        const int period = clip.settings.get (ClipP::Mode) == Choices::MFwdRev ? juce::jmax (1, 2 * L - 2) : L;
+        return (k - k0) / period;
+    }
+
     void MachineEngine::schedule (bool off, int t, int a, int b, double ppq, bool drum)
     {
         for (auto& pe : pending)
@@ -763,11 +777,12 @@ namespace mcr7
                 if (baseT + 0.5 * dur < r0 || baseT - 0.5 * dur >= r1) continue;
 
                 const int idx = mapStep (t, clip, k);
+                const long long loop = loopOf (t, clip, k);
+                const bool fillOn = fill.load (std::memory_order_relaxed);
                 if (baseInRange)
                 {
                     playStep[(size_t) t].store (idx);
-                    if (clip.settings.get (ClipP::Motion) == 1)
-                        applyMotion (t, clip, idx);
+                    applyMotion (t, clip, idx, clip.settings.get (ClipP::Motion) == 1);
                 }
 
                 if (! drum)
@@ -775,6 +790,12 @@ namespace mcr7
                     auto& st = clip.tone[(size_t) idx];
                     const double tt = isRnd ? baseT : baseT + st.sta.load() / 100.0 * dur;
                     if (tt < r0 || tt >= r1) continue;
+                    if (st.isEmpty()) continue;
+                    if (! Trig::condPasses (st.cond.load(), loop, fillOn)) continue;
+                    const int prob = st.prob.load();
+                    if (prob < 100 && rng.nextInt (100) >= prob) continue;
+                    const int sub = juce::jlimit (1, 4, (int) st.sub.load());
+                    const bool slide = st.slide.load() != 0;
 
                     for (int nI = 0; nI < kNotesPerStep; ++nI)
                     {
@@ -785,7 +806,20 @@ namespace mcr7
                         const int note = juce::jlimit (0, 127, raw + transpose);
                         const int vel = st.vel[(size_t) nI].load();
                         events.push_back ({ toSample (tt), 1, (int8_t) t, (int16_t) note, (int16_t) vel, false });
-                        schedule (true, t, note, 0, tt + st.len[(size_t) nI].load() / 4.0 * dur);
+                        double len = st.len[(size_t) nI].load() / 4.0 * dur;
+                        if (sub > 1)
+                        {
+                            // roulement : la note est rejouee dans le pas
+                            len = juce::jmin (len, dur / sub * 0.9);
+                            for (int j = 1; j < sub; ++j)
+                            {
+                                schedule (true, t, note, 0, tt + j * dur / sub - 0.001);
+                                schedule (false, t, note, vel, tt + j * dur / sub, false);
+                            }
+                            schedule (true, t, note, 0, tt + (sub - 1) * dur / sub + len);
+                        }
+                        else
+                            schedule (true, t, note, 0, tt + (slide ? juce::jmax (len, dur * 1.1) : len));   // glisse : lie a la note suivante
                         lastNote[(size_t) t].store (note);
                     }
                 }
@@ -801,10 +835,11 @@ namespace mcr7
                         if (tt < r0 || tt >= r1) continue;
                         if (wasJustRecorded (t, k, i)) continue;
 
+                        if (! Trig::condPasses (c.cond.load(), loop, fillOn)) continue;
                         const int mte = c.mte.load();
                         if (mte > 0 && rng.nextInt (100) < mte) continue;
 
-                        const int sub = juce::jlimit (1, 3, (int) c.sub.load());
+                        const int sub = juce::jlimit (1, 4, (int) c.sub.load());
                         events.push_back ({ toSample (tt), 1, (int8_t) t, (int16_t) i, (int16_t) vel, true });
                         for (int j = 1; j < sub; ++j)
                             schedule (false, t, i, vel, tt + j * dur / sub, true);
@@ -824,41 +859,87 @@ namespace mcr7
             pe.used = false;
             const int s = pe.ppq < r0 ? base : toSample (pe.ppq);
             if (pe.off) events.push_back ({ s, 0, pe.track, pe.a, 0, pe.drum });
-            else        events.push_back ({ s, 1, pe.track, pe.a, pe.b, true });
+            else        events.push_back ({ s, 1, pe.track, pe.a, pe.b, pe.drum });
         }
     }
 
-    void MachineEngine::applyMotion (int t, const Clip& clip, int step)
+    int MachineEngine::readParam (int t, int kind, int prm, int inst) const
+    {
+        const auto& tr = project.tracks[(size_t) t];
+        switch (kind)
+        {
+            case Motion::ToneCommon: return juce::isPositiveAndBelow (prm, (int) ToneP::Count) ? tr.tone.common.get (prm) : 0;
+            case Motion::TrackMix:   return juce::isPositiveAndBelow (prm, (int) TrackP::Count) ? tr.mix.get (prm) : 0;
+            case Motion::DrumInst:   return juce::isPositiveAndBelow (prm, (int) DrumP::Count) && juce::isPositiveAndBelow (inst, kDrumInsts)
+                                            ? tr.insts[(size_t) inst].p.get (prm) : 0;
+            case Motion::ToneMfx:    return tr.tone.mfx.get (prm);
+            case Motion::KitMfx:     return tr.kitMfx.get (prm);
+            default:                 return 0;
+        }
+    }
+
+    void MachineEngine::writeParam (int t, int kind, int prm, int inst, int v)
     {
         auto& tr = project.tracks[(size_t) t];
+        switch (kind)
+        {
+            case Motion::ToneCommon:
+                if (juce::isPositiveAndBelow (prm, (int) ToneP::Count)) tr.tone.set (prm, v);
+                break;
+            case Motion::TrackMix:
+                if (juce::isPositiveAndBelow (prm, (int) TrackP::Count)) tr.mix.set (trackDefs, prm, v);
+                break;
+            case Motion::DrumInst:
+                if (juce::isPositiveAndBelow (prm, (int) DrumP::Count) && juce::isPositiveAndBelow (inst, kDrumInsts))
+                    tr.insts[(size_t) inst].p.set (drumDefs, prm, v);
+                break;
+            case Motion::ToneMfx: Mfx::setParam (tr.tone.mfx, prm, v); break;
+            case Motion::KitMfx:  Mfx::setParam (tr.kitMfx, prm, v); break;
+            default: break;
+        }
+    }
+
+    void MachineEngine::applyMotion (int t, const Clip& clip, int step, bool motionOn)
+    {
         for (const auto& lane : clip.motion)
         {
             const int kind = lane.kind.load (std::memory_order_relaxed);
             if (kind == Motion::None) continue;
-            const int v = lane.v[(size_t) step].load (std::memory_order_relaxed);
-            if (v == Motion::kEmpty) continue;
             const int prm = lane.param.load (std::memory_order_relaxed);
+            const int inst = lane.inst.load (std::memory_order_relaxed);
+            const int v = lane.v[(size_t) step].load (std::memory_order_relaxed);
 
-            switch (kind)
+            if (lane.lock.load (std::memory_order_relaxed))
             {
-                case Motion::ToneCommon:
-                    if (juce::isPositiveAndBelow (prm, (int) ToneP::Count)) tr.tone.set (prm, v);
-                    break;
-                case Motion::TrackMix:
-                    if (juce::isPositiveAndBelow (prm, (int) TrackP::Count)) tr.mix.set (trackDefs, prm, v);
-                    break;
-                case Motion::DrumInst:
+                // LOCK : la valeur ne vaut que pour ce pas, puis le reglage reprend sa valeur
+                if (v != Motion::kEmpty)
                 {
-                    const int inst = lane.inst.load (std::memory_order_relaxed);
-                    if (juce::isPositiveAndBelow (prm, (int) DrumP::Count) && juce::isPositiveAndBelow (inst, kDrumInsts))
-                        tr.insts[(size_t) inst].p.set (drumDefs, prm, v);
-                    break;
+                    if (! lane.lockActive.load()) { lane.base.store (readParam (t, kind, prm, inst)); lane.lockActive.store (true); }
+                    writeParam (t, kind, prm, inst, v);
                 }
-                case Motion::ToneMfx: Mfx::setParam (tr.tone.mfx, prm, v); break;
-                case Motion::KitMfx:  Mfx::setParam (tr.kitMfx, prm, v); break;
-                default: break;
+                else if (lane.lockActive.load())
+                {
+                    writeParam (t, kind, prm, inst, lane.base.load());
+                    lane.lockActive.store (false);
+                }
+                continue;
             }
+            if (! motionOn || v == Motion::kEmpty) continue;   // MOTION : seulement si le clip a MOTION ON
+            writeParam (t, kind, prm, inst, v);
         }
+    }
+
+    void MachineEngine::releaseLocks()
+    {
+        // a l'arret : les reglages bloques reprennent leur valeur
+        for (int t = 0; t < kNumTracks; ++t)
+            for (const auto& clip : project.tracks[(size_t) t].clips)
+                for (const auto& lane : clip.motion)
+                    if (lane.lock.load() && lane.lockActive.load())
+                    {
+                        writeParam (t, lane.kind.load(), lane.param.load(), lane.inst.load(), lane.base.load());
+                        lane.lockActive.store (false);
+                    }
     }
 
     void MachineEngine::dispatch (const Ev& e)

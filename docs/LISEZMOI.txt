@@ -1,23 +1,26 @@
-MCR7 - ANKS Labs - groovebox 4 pistes
+RMC7 - ANKS Labs - groovebox 6 pistes
 =====================================
 
 PLUGIN (Ableton Live)
-1. Copie le dossier MCR7.vst3 dans :
+1. Si tu avais le MCR7 : supprime l'ancien dossier MCR7.vst3 de
    C:\Program Files\Common Files\VST3
-2. Ableton : Preferences > Plug-ins > active "Utiliser le dossier systeme VST3" > Rescanner.
-3. Le MCR7 est dans Plug-ins > ANKS Labs. Glisse-le sur une piste MIDI.
+2. Copie le dossier RMC7.vst3 dans ce meme dossier :
+   C:\Program Files\Common Files\VST3
+3. Ableton : Preferences > Plug-ins > active "Utiliser le dossier systeme VST3" > Rescanner.
+4. Le RMC7 est dans Plug-ins > ANKS Labs. Glisse-le sur une piste MIDI.
 
 APPLICATION AUTONOME
-Double-clique sur MCR7.exe. Carte son : Options > Audio/MIDI Settings.
+Double-clique sur RMC7.exe. Carte son : Options > Audio/MIDI Settings.
 Si Windows affiche "Windows a protege votre ordinateur" :
 Informations complementaires > Executer quand meme.
 
 AIDE RAPIDE
-- PLAY (ou espace) : lecture / arret
-- SEQ : programmer au pas, NOTE : jouer, CLIP : changer de clip
-- SHIFT puis un bouton : son menu (ecrit en couleur a cote du bouton)
-- Piste DRUM : glisse un fichier WAV sur un pad pour le charger
-- SHIFT + TEMPO : enregistrer le projet
+- Espace : lecture / arret. Touches 1 a 6 : choisir la piste.
+- Onglet SEQUENCE : clic = poser un pas ou une note, clic droit = effacer.
+- Le pas choisi se regle a droite (probabilite, condition, roulement...).
+- Ctrl+Z : annuler. Ctrl+C / Ctrl+V : copier / coller.
+- La ligne en bas de la fenetre explique ce qui est sous la souris.
+- Tes fichiers sont dans Documents/RMC7.
 
 Mode d'emploi complet et nouvelles versions :
 la page GitHub du projet (bouton Telecharger).

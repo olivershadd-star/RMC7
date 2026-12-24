@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "Workspace.h"
 #include "Core/Presets.h"
 #include "Engine/Mfx.h"
 
@@ -38,6 +39,22 @@ namespace mcr7::ui
         }
 
         juce::String two (int n) { return juce::String (n).paddedLeft ('0', 2); }
+
+        // dossier de travail : Documents/RMC7 (on y recopie l'ancien Documents/MCR7 la premiere fois)
+        juce::File rmc7Dir()
+        {
+            const auto docs = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+            auto dir = docs.getChildFile ("RMC7");
+            static bool checked = false;
+            if (! checked)
+            {
+                checked = true;
+                const auto old = docs.getChildFile ("MCR7");
+                if (! dir.exists() && old.isDirectory()) old.copyDirectoryTo (dir);
+            }
+            dir.createDirectory();
+            return dir;
+        }
     }
 
     // ===================================================================== construction
@@ -326,6 +343,19 @@ namespace mcr7::ui
                 auto& b = knobBindings[(size_t) i];
                 if (! b.valid()) return;
                 const int v = (int) std::lround (cKnobs[(size_t) i].slider.getValue());
+                if (lockMode && gridStep >= 0 && ! menu && b.motionKind != 0)
+                {
+                    // LOCKS : la valeur ne vaut que pour le pas choisi
+                    const int inst = b.motionUsesInst ? selInst() : 0;
+                    if (v != lockValue (b.motionKind, b.motionParam, inst))
+                    {
+                        if (! cKnobs[(size_t) i].slider.isMouseButtonDown() || ! lockDragging) pushUndo (selTrack());
+                        lockDragging = cKnobs[(size_t) i].slider.isMouseButtonDown();
+                        setLock (b.motionKind, b.motionParam, inst, v);
+                        popup ("LOCK PAS " + juce::String (gridStep + 1), b.name + " " + b.format (v), 700);
+                    }
+                    return;
+                }
                 if (v != b.get())
                 {
                     b.set (v);
@@ -430,171 +460,353 @@ namespace mcr7::ui
                 refreshButtons();
             };
 
+        // ================================================================ v0.14 : l'atelier
+        for (auto* b : { &btnExit, &btnSound, &btnFilter, &btnMod, &btnFx, &btnMfx, &btnProject, &btnTempo,
+                         &btnRec, &btnClip, &btnSeq, &btnNote, &btnScatter })
+            b->shiftLabel = {};
+        btnNote.label = "JOUER"; btnSeq.label = "PAS"; btnClip.label = "CLIPS"; btnMfx.label = "EFFET GENERAL ON/OFF";
+        btnPlay.ledColour = Colours::accent;
+        btnRec.ledColour = Colours::accent;
+        btnStop.symbol = "stop";
+        for (juce::Component* c : { (juce::Component*) &btnShift, (juce::Component*) &btnExit, (juce::Component*) &btnTempo,
+                                    (juce::Component*) &btnProject, (juce::Component*) &btnMeasPrev, (juce::Component*) &btnMeasNext,
+                                    (juce::Component*) &btnTrackEdit, (juce::Component*) &btnMeasEdit, (juce::Component*) &btnUp,
+                                    (juce::Component*) &btnDown, (juce::Component*) &btnLeft, (juce::Component*) &btnRight,
+                                    (juce::Component*) &btnEnter, (juce::Component*) &btnDetail, (juce::Component*) &valueDial,
+                                    (juce::Component*) &detailScreen })
+            c->setVisible (false);
+        for (auto& b : trackSel) b->setVisible (false);
+
+        seqGrid = std::make_unique<SeqGrid> (*this);
+        mainScreen.addChildComponent (*seqGrid);
+        mixerView = std::make_unique<MixerView> (*this);
+        mainScreen.addChildComponent (*mixerView);
+        for (auto& f : faders) mixerView->addAndMakeVisible (f);
+        mixerView->addAndMakeVisible (btnMfx);
+        mixerView->addAndMakeVisible (fxPrm);
+        mixerView->addAndMakeVisible (fxDepth);
+        for (int t = 0; t < kNumTracks; ++t)
+        {
+            strips[(size_t) t] = std::make_unique<TrackStrip> (*this, t);
+            strips[(size_t) t]->setTooltip ("Clic = choisir la piste   clic droit = son type (TONE, DRUM, SAMPLER, LOOPER)   S = solo   M = muet");
+            content.addAndMakeVisible (*strips[(size_t) t]);
+        }
+        clipGrid = std::make_unique<ClipGrid> (*this);
+        clipGrid->setTooltip ("Clic = lancer le clip (re-clic = arreter la piste)   clic droit = le choisir pour l'editer");
+        content.addAndMakeVisible (*clipGrid);
+        lockList = std::make_unique<LockList> (*this);
+        lockList->setTooltip ("Les reglages qui ne valent que pour ce pas. x = retirer.");
+        content.addAndMakeVisible (*lockList);
+        bpmBox = std::make_unique<BpmBox> (*this);
+        bpmBox->setTooltip ("Tempo : glisser vers le haut ou le bas, molette, double-clic = menu TEMPO");
+        content.addAndMakeVisible (*bpmBox);
+
+        for (auto* b : { &btnStop, &btnTap, &btnUndo, &btnRedo, &btnOpen, &btnSave, &btnScenePads,
+                         &btnTrig, &btnLocks, &btnGenerate, &btnFill, &btnMotion })
+            content.addAndMakeVisible (*b);
+        btnStop.onClick = [this] (const juce::ModifierKeys&)
+        {
+            if (proc.hostIsPlaying()) { popup ("TRANSPORT", "Pilote par l'hote"); return; }
+            UiEvent e; e.kind = UiEvent::Stop; engine.push (e);
+        };
+        btnTap.onClick  = [this] (const juce::ModifierKeys&) { tapTempo(); };
+        btnUndo.onClick = [this] (const juce::ModifierKeys&) { undo(); };
+        btnRedo.onClick = [this] (const juce::ModifierKeys&) { redo(); };
+        btnOpen.onClick = [this] (const juce::ModifierKeys&) { loadProject(); };
+        btnSave.onClick = [this] (const juce::ModifierKeys& m)
+        {
+            if (! m.isPopupMenu() && lastProjectFile != juce::File())
+                popup ("SAUVER", project.saveToFile (lastProjectFile) ? "ENREGISTRE : " + lastProjectFile.getFileName() : juce::String ("ECHEC"), 1200);
+            else saveProjectAs();
+        };
+        btnClip.onClick      = [this] (const juce::ModifierKeys& m) { if (consumeShift (m)) openClipEdit(); else setPadMode (PadMode::Clip); };
+        btnScenePads.onClick = [this] (const juce::ModifierKeys& m)
+        {
+            if (consumeShift (m)) { openSceneEdit(); return; }
+            setPadMode (PadMode::Scene);
+            popup ("SCENES", "clic = rappeler   clic droit = memoriser", 1200);
+        };
+        btnTrig.onClick  = [this] (const juce::ModifierKeys&) { lockMode = false; bindKnobs(); refreshButtons(); };
+        btnLocks.onClick = [this] (const juce::ModifierKeys&)
+        {
+            lockMode = ! lockMode;
+            if (lockMode && gridStep < 0) popup ("LOCKS", "Choisis d'abord un pas dans la grille", 1200);
+            else if (lockMode) popup ("LOCKS", "C1-C4 ne changent plus que le pas " + juce::String (gridStep + 1), 1200);
+            bindKnobs();
+            refreshButtons();
+        };
+        btnGenerate.onClick = [this] (const juce::ModifierKeys&) { showGenerateMenu(); };
+        btnFill.onClick   = [this] (const juce::ModifierKeys&) { engine.fill.store (true); refreshButtons(); };
+        btnFill.onRelease = [this] { engine.fill.store (false); refreshButtons(); };
+        btnMotion.onClick = [this] (const juce::ModifierKeys&) { openMotionMenu(); };
+
+        static const char* scopeNames[4] = { "PAS", "LIGNE", "PISTE", "SCENE" };
+        for (int i = 0; i < 4; ++i)
+        {
+            scopeBtns[(size_t) i] = std::make_unique<PanelButton> (scopeNames[i]);
+            scopeBtns[(size_t) i]->fontSize = 11.0f;
+            scopeBtns[(size_t) i]->onClick = [this, i] (const juce::ModifierKeys&) { editScope = i; refreshButtons(); };
+            content.addAndMakeVisible (*scopeBtns[(size_t) i]);
+        }
+        scopeBtns[0]->setHelpText (juce::CharPointer_UTF8 ("ÉDITION sur le pas choisi (toutes les lignes de ce pas)."));
+        scopeBtns[1]->setHelpText (juce::CharPointer_UTF8 ("ÉDITION sur la ligne choisie (un instrument de batterie ; tout le clip pour un synthé)."));
+        scopeBtns[2]->setHelpText (juce::CharPointer_UTF8 ("ÉDITION sur tout le clip de la piste."));
+        scopeBtns[3]->setHelpText (juce::CharPointer_UTF8 ("ÉDITION sur la scène en cours (quels clips jouent)."));
+        static const char* editNames[8] = { "COPIER", "COLLER", "EFFACER", "VIDER LE CLIP", "< DECALER", "DECALER >", "INVERSER", "DOUBLER" };
+        static const char* editHelp[8] = { "Copier (Ctrl+C) le pas, la ligne, le clip ou la scène.", "Coller (Ctrl+V) au pas, à la ligne, au clip ou à la scène choisis.",
+                                           "Effacer (Suppr) le pas, la ligne, le clip ou la scène.", "Vider tout le clip de la piste.",
+                                           "Décaler d'un pas vers la gauche (en boucle).", "Décaler d'un pas vers la droite (en boucle).",
+                                           "Inverser l'ordre des pas.", "Doubler la longueur du clip en recopiant ses pas." };
+        for (int i = 0; i < 8; ++i)
+        {
+            editBtns[(size_t) i] = std::make_unique<PanelButton> (editNames[i]);
+            editBtns[(size_t) i]->fontSize = 11.5f;
+            editBtns[(size_t) i]->onClick = [this, i] (const juce::ModifierKeys&) { editAction (i); };
+            editBtns[(size_t) i]->setHelpText (juce::CharPointer_UTF8 (editHelp[i]));
+            content.addAndMakeVisible (*editBtns[(size_t) i]);
+        }
+
+        for (int i = 0; i < 8; ++i)
+        {
+            auto& k = stepKnobs[(size_t) i];
+            k.showValue = true;
+            content.addAndMakeVisible (k);
+            k.slider.onValueChange = [this, i]
+            {
+                auto& b = stepBindings[(size_t) i];
+                if (! b.valid() || ! b.set) return;
+                const int v = (int) std::lround (stepKnobs[(size_t) i].slider.getValue());
+                if (v == b.get()) return;
+                if (! stepKnobs[(size_t) i].slider.isMouseButtonDown()) pushUndo (selTrack());
+                b.set (v);
+                if (seqGrid) seqGrid->repaint();
+            };
+            k.slider.onDragStart = [this] { pushUndo (selTrack()); };
+        }
+        for (auto& k : cKnobs) { k.captionAbove = false; k.showValue = true; }
+        volumeKnob.caption = {};
+        fxPrm.showValue = fxDepth.showValue = true;
+
+        helpLine.setFont (panelFont (12.0f));
+        helpLine.setColour (juce::Label::textColourId, Colours::textDim);
+        helpLine.setInterceptsMouseClicks (false, false);
+        content.addAndMakeVisible (helpLine);
+
+        auto help = [] (juce::Component& c, const char* txt) { c.setHelpText (juce::CharPointer_UTF8 (txt)); };
+        help (btnStop, "Arrêter la lecture (2e appui : couper tout le son).");
+        help (btnPlay, "Lecture / pause (barre d'espace).");
+        help (btnRec, "Enregistrer : en lecture, ce que tu joues s'inscrit ; à l'arrêt, pas à pas. Piste LOOPER : enregistre une boucle.");
+        help (btnTap, "Tape le tempo en rythme.");
+        help (volumeKnob, "Volume général.");
+        help (btnUndo, "Annuler la dernière modification des pas (Ctrl+Z).");
+        help (btnRedo, "Refaire (Ctrl+Y).");
+        help (btnOpen, "Ouvrir un projet (Documents/RMC7).");
+        help (btnSave, "Enregistrer le projet (clic droit : enregistrer sous un autre nom).");
+        help (btnTrig, "TRIG : les potards ci-dessous règlent le pas choisi.");
+        help (btnLocks, "LOCKS : C1-C4 (bloc SON) ne changent que le pas choisi.");
+        help (btnGenerate, "Générer : euclidien, hasard, accidents, vélocités... sur la ligne choisie (Ctrl+Z si ça ne plaît pas).");
+        help (btnFill, "Tenir FILL : les pas marqués FILL jouent, ceux marqués !FILL se taisent.");
+        help (btnMotion, "MOTION : enregistrer et dessiner des mouvements de potards sur le clip.");
+        help (btnNote, "Pads : jouer le son (clavier pour un synthé, les 16 instruments pour une batterie).");
+        help (btnSeq, "Pads : les 16 pas de la page en cours (instrument choisi pour une batterie). Clic droit = choisir le pas.");
+        help (btnClip, "Pads : les 16 clips de la piste.");
+        help (btnScenePads, "Pads : les 16 scènes (clic = rappeler, clic droit = mémoriser).");
+        help (btnScatter, "Pads : effets SCATTER (pads 1-10), pad 16 = arrêt.");
+        help (btnSound, "C1-C4 : PITCH, GAIN, DRIVE, TONE.");
+        help (btnEnv, "C1-C4 : l'enveloppe ATTACK, DECAY, SUSTAIN, RELEASE.");
+        help (btnFilter, "C1-C4 : le filtre.");
+        help (btnMod, "C1-C4 : modulations.");
+        help (btnFx, "C1-C4 : effet de la piste, son réglage, envois reverb et delay.");
+        help (btnMfx, "Allumer / éteindre l'effet général (menu EFFETS pour le choisir).");
+        for (auto& k : cKnobs) help (k, "C1-C4 : réglages du son (ou du menu ouvert). Avec LOCKS : seulement pour le pas choisi.");
+        for (auto& k : stepKnobs) help (k, "Réglage du pas choisi dans la grille.");
+        for (auto& p : pads) help (*p, "Pads : selon le mode choisi à droite (JOUER, PAS, CLIPS, SCÈNES, SCATTER).");
+
         mainScreen.navSel = 0;
-        mainScreen.nav = { "SONS", "EDIT SON", "CLIP", "PISTE", "NOTE/ARP", "EFFETS", "SCATTER", "SCENES", "REC", "PROJET" };
+        mainScreen.nav = { "SEQUENCE", "SON", "MIXER", "SCENES", "FICHIERS", "CLIP", "PISTE", "NOTE/ARP", "EFFETS", "SCATTER", "REC", "PROJET" };
+        showView (View::Seq);
         scanUserFiles();
+
         heldNotes.fill (-1);
         layoutPanel();
     }
 
     void MCR7Editor::layoutPanel()
     {
-        const int sh = PanelButton::kShiftH + 2;
-        detailScreen.setVisible (false);
-        btnDetail.setVisible (false);
-        valueDial.setVisible (false);
+        // ---- barre du haut
+        btnStop.setBounds (520, 12, 56, 40);
+        btnPlay.setBounds (582, 12, 68, 40);
+        btnRec.setBounds (656, 12, 56, 40);
+        bpmBox->setBounds (748, 12, 80, 40);
+        btnTap.setBounds (834, 12, 50, 40);
+        volumeKnob.setBounds (1186, 6, 52, 52);
+        btnUndo.setBounds (1248, 12, 82, 40);
+        btnRedo.setBounds (1334, 12, 82, 40);
+        btnOpen.setBounds (1420, 12, 82, 40);
+        btnSave.setBounds (1506, 12, 82, 40);
 
-        const int py = 0;        // haut de la facade
-        const int lo = py + 180; // la partie basse (faders, pads...) descend sous le grand ecran
-
-        // ---- en haut a gauche : VOLUME, MULTI FX, FX PRM, FX DEPTH (taille d'origine)
-        volumeKnob.setBounds (40, py + 44, 96, 112);
-        btnMfx.setBounds (160, py + 72, 110, 34 + sh);
-        fxPrm.setBounds (40, py + 196, 96, 112);
-        fxDepth.setBounds (160, py + 196, 96, 112);
+        // ---- colonne des pistes
+        for (int t = 0; t < kNumTracks; ++t)
+            strips[(size_t) t]->setBounds (12, 104 + t * 68, 250, 62);
+        clipGrid->setBounds (20, 522, 234, 130);
 
         // ---- le grand ecran
-        mainScreen.setBounds (298, py + 34, 976, 330);
+        mainScreen.setBounds (274, 76, 1012, 584);
+        const auto cb = mainScreen.contentBounds();
+        seqGrid->setBounds (cb);
+        mixerView->setBounds (cb);
 
-        // ---- a droite : VALUE devient + / - / ENTER
-        // croix de navigation
-        btnUp.setBounds    (1325, py + 62, 40, 32);
-        btnLeft.setBounds  (1285, py + 96, 40, 32);
-        btnRight.setBounds (1365, py + 96, 40, 32);
-        btnDown.setBounds  (1325, py + 130, 40, 32);
-        btnEnter.setBounds (1292, py + 168, 106, 28);
-        btnExit.setBounds (1292, py + 214, 106, 38 + sh);
-        btnTempo.setBounds (1292, py + 280, 106, 38 + sh);
+        // ---- le pas choisi
+        btnTrig.setBounds (1310, 112, 130, 28);
+        btnLocks.setBounds (1446, 112, 130, 28);
+        for (int i = 0; i < 8; ++i)
+            stepKnobs[(size_t) i].setBounds (1304 + (i % 4) * 70, 150 + (i / 4) * 104, 70, 100);
+        lockList->setBounds (1310, 362, 266, 196);
+        btnMotion.setBounds (1310, 566, 266, 30);
+        btnGenerate.setBounds (1310, 608, 130, 40);
+        btnFill.setBounds (1446, 608, 130, 40);
 
-        // ---- colonne de gauche
-        btnShift.setBounds (36, lo + 196, 108, 40);
-        btnProject.setBounds (156, lo + 196, 108, 40 + sh);
-        btnTrackEdit.setBounds (128, lo + 270, 52, 18);
-        // 6 pistes : 2 rangees de 3
-        for (int t = 0; t < kNumTracks; ++t)
-            trackSel[(size_t) t]->setBounds (46 + (t % 3) * 74, lo + 292 + (t / 3) * 48, 68, 42);
-        btnMeasEdit.setBounds (128, lo + 408, 52, 18);
-        btnMeasPrev.setBounds (46, lo + 430, 100, 40);
-        btnMeasNext.setBounds (158, lo + 430, 100, 40);
-        btnPlay.setBounds (46, lo + 506, 100, 52);
-        btnRec.setBounds (158, lo + 506, 100, 52 + sh);
+        // ---- EDITION
+        for (int i = 0; i < 4; ++i) scopeBtns[(size_t) i]->setBounds (22 + i * 58, 708, 54, 28);
+        for (int i = 0; i < 8; ++i) editBtns[(size_t) i]->setBounds (22 + (i % 2) * 118, 746 + (i / 2) * 42, 112, 36);
 
-        // ---- faders
-        // ---- faders : 6 colonnes de 80
-        for (int t = 0; t < kNumTracks; ++t)
-            faders[(size_t) t].setBounds (kFaderX + t * kFaderW + kFaderW / 2 - 28, lo + 220, 56, 152);
-
-        // ---- CONTROL (boutons un peu plus petits pour laisser la place aux 6 pistes)
+        // ---- SON : 5 rangees + C1-C4
         PanelButton* banks[] = { &btnSound, &btnEnv, &btnFilter, &btnMod, &btnFx };
-        for (int i = 0; i < 4; ++i)
-            cKnobs[(size_t) i].setBounds (kCtrlX + 10 + i * 118, lo + 222, 84, 96);
-        for (int i = 0; i < 5; ++i)
-            banks[i]->setBounds (kCtrlX + i * 94, lo + 322, 86, i == 1 ? 34 : 34 + sh);
+        for (int i = 0; i < 5; ++i) banks[i]->setBounds (520 + i * 54, 678, 50, 26);
+        for (int i = 0; i < 4; ++i) cKnobs[(size_t) i].setBounds (288 + i * 126, 716, 116, 196);
 
-        // ---- colonne de droite (PAD)
-        btnClip.setBounds (1292, lo + 336, 106, 34 + sh);
-        btnSeq.setBounds (1292, lo + 390, 106, 34 + sh);
-        btnNote.setBounds (1292, lo + 444, 106, 34 + sh);
-        btnScatter.setBounds (1292, lo + 498, 106, 34 + sh);
-
-        // ---- pads : 2 rangees de 8
-        const int px = 300, step = 121, ps = 113;
+        // ---- PADS
+        PanelButton* modes[] = { &btnNote, &btnSeq, &btnClip, &btnScenePads, &btnScatter };
+        for (int i = 0; i < 5; ++i) modes[i]->setBounds (1176 + i * 82, 678, 78, 26);
         for (int i = 0; i < kNumPads; ++i)
-            pads[(size_t) i]->setBounds (px + (i % 8) * step, lo + (i < 8 ? 390 : 492), ps, 96);
+            pads[(size_t) i]->setBounds (818 + (i % 8) * 95, (i < 8 ? 714 : 814), 90, 96);
+
+        // ---- ligne d'aide
+        helpLine.setBounds (40, 930, 1300, 30);
     }
 
     void MCR7Editor::paint (juce::Graphics& g)
     {
-        g.fillAll (juce::Colour (0xff141516));
-
+        g.fillAll (Colours::panel);
         juce::Graphics::ScopedSaveState s (g);
         g.addTransform (content.getTransform());
 
-        // ---- facade
-        const float py = 0.0f;
-        const float lo = 180.0f;
-        auto face = juce::Rectangle<float> (8.0f, py + 4.0f, (float) kW - 16.0f, (float) kPanelH - 12.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.6f));
-        g.fillRoundedRectangle (face.translated (0.0f, 4.0f), 14.0f);
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff26282b), 0.0f, face.getY(),
-                                                 juce::Colour (0xff1b1c1e), 0.0f, face.getBottom(), false));
-        g.fillRoundedRectangle (face, 14.0f);
-
-        const auto print = juce::Colour (0xffd9dadc);
-        const auto printDim = juce::Colour (0xffa3a5a9);
-
-        // marque
-        g.setColour (print);
-        g.setFont (panelFont (22.0f, true));
-        g.drawText ("ANKS Labs", 40, (int) py + 8, 220, 28, juce::Justification::centredLeft);
-        g.setFont (panelFont (12.0f, true));
-        g.drawText ("GROOVEBOX", 1286, (int) py + 6, 120, 16, juce::Justification::centredLeft);
-        g.setFont (panelFont (22.0f, true));
-        g.drawText ("MCR7", 1286, (int) py + 20, 80, 26, juce::Justification::centredLeft);
-        g.setFont (panelFont (10.0f, true));
-        g.setColour (printDim);
-        g.drawText ("v" + juce::String (versionString()), 1366, (int) py + 26, 50, 18, juce::Justification::centredLeft);
-        g.setColour (print);
-        g.setFont (panelFont (12.0f, true));
-        g.drawText ("CURSOR", 1292, (int) py + 46, 106, 16, juce::Justification::centred);
-
-        // titres de groupes
-        auto groupTitle = [&] (const juce::String& text, int x, int y, int w)
+        const auto W = (float) kW;
+        // ---- barre du haut
+        g.setColour (Colours::bgDeep);
+        g.fillRect (0.0f, 0.0f, W, 64.0f);
+        g.setColour (Colours::panelEdge);
+        g.drawHorizontalLine (64, 0.0f, W);
         {
-            g.setColour (print);
-            g.setFont (panelFont (13.0f, true));
-            g.drawText (text, x, y, w, 16, juce::Justification::centred);
-            g.drawLine ((float) x, (float) y + 8.0f, (float) x + (float) w / 2.0f - 50.0f, (float) y + 8.0f, 1.2f);
-            g.drawLine ((float) x + (float) w / 2.0f + 50.0f, (float) y + 8.0f, (float) (x + w), (float) y + 8.0f, 1.2f);
-            g.drawLine ((float) x, (float) y + 8.0f, (float) x, (float) y + 16.0f, 1.2f);
-            g.drawLine ((float) (x + w), (float) y + 8.0f, (float) (x + w), (float) y + 16.0f, 1.2f);
+            juce::Path logo;   // le "A" ANKS
+            logo.startNewSubPath (38.0f, 14.0f); logo.lineTo (54.0f, 46.0f); logo.lineTo (46.0f, 46.0f);
+            logo.lineTo (38.0f, 30.0f); logo.lineTo (30.0f, 46.0f); logo.lineTo (22.0f, 46.0f); logo.closeSubPath();
+            g.setColour (Colours::accent);
+            g.fillPath (logo);
+        }
+        g.setColour (Colours::text);
+        g.setFont (panelFont (14.0f, true));
+        g.drawText ("ANKS", 62, 14, 60, 18, juce::Justification::centredLeft);
+        g.drawText ("LABS", 62, 31, 60, 18, juce::Justification::centredLeft);
+        g.setColour (Colours::accent);
+        g.fillRect (112.0f, 16.0f, 3.0f, 32.0f);
+        g.setColour (Colours::text);
+        g.setFont (panelFont (30.0f, true));
+        g.drawText ("RMC7", 126, 12, 110, 40, juce::Justification::centredLeft);
+        g.setColour (Colours::textDim);
+        g.setFont (panelFont (11.0f));
+        g.drawText ("GROOVEBOX", 238, 16, 120, 16, juce::Justification::centredLeft);
+        g.drawText ("6 PISTES  .  v" + juce::String (versionString()), 238, 32, 160, 16, juce::Justification::centredLeft);
+        g.drawText ("BPM", 716, 12, 30, 40, juce::Justification::centredRight);
+        g.drawText ("SCENE", 896, 12, 44, 40, juce::Justification::centredRight);
+        {
+            const int cs = project.currentScene.load();
+            auto sb = juce::Rectangle<float> (946.0f, 12.0f, 96.0f, 40.0f);
+            g.setColour (juce::Colour (0xff17161a));
+            g.fillRoundedRectangle (sb, 3.0f);
+            g.setColour (Colours::buttonEdge);
+            g.drawRoundedRectangle (sb.reduced (0.5f), 3.0f, 1.0f);
+            g.setColour (Colours::text);
+            g.setFont (panelFont (15.0f, true));
+            g.drawText (cs >= 0 ? juce::String (cs + 1).paddedLeft ('0', 2) : juce::String ("--"), sb, juce::Justification::centred);
+        }
+        {
+            // niveau general (la piste la plus forte)
+            float lv = 0.0f;
+            for (auto& m : engine.meter) lv = juce::jmax (lv, m.load());
+            lv = juce::jlimit (0.0f, 1.0f, lv * 1.6f);
+            g.setColour (Colours::panelEdge);
+            g.fillRect (1058.0f, 20.0f, 120.0f, 7.0f);
+            g.fillRect (1058.0f, 31.0f, 120.0f, 7.0f);
+            g.setColour (lv > 0.95f ? Colours::accent : Colours::gold);
+            g.fillRect (1058.0f, 20.0f, 120.0f * lv, 7.0f);
+            g.fillRect (1058.0f, 31.0f, 120.0f * lv * 0.94f, 7.0f);
+            g.setColour (Colours::textDim);
+            g.setFont (panelFont (10.0f));
+            g.drawText ("MASTER", 1058, 40, 120, 14, juce::Justification::centredLeft);
+        }
+
+        // ---- blocs
+        auto block = [&] (juce::Rectangle<float> r, const juce::String& title)
+        {
+            g.setColour (Colours::panelLight);
+            g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (Colours::panelEdge);
+            g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+            if (title.isNotEmpty())
+            {
+                g.setColour (Colours::accent);
+                g.fillRect (r.getX() + 12.0f, r.getY() + 12.0f, 3.0f, 15.0f);
+                g.setColour (Colours::text);
+                g.setFont (panelFont (15.0f, true));
+                g.drawText (title, (int) r.getX() + 22, (int) r.getY() + 9, (int) r.getWidth() - 34, 20, juce::Justification::centredLeft);
+            }
         };
-        groupTitle ("TRACK SEL", 40, (int) lo + 252, 228);
-        groupTitle ("MEASURE", 40, (int) lo + 390, 228);
+        g.setColour (Colours::accent);
+        g.fillRect (14.0f, 82.0f, 3.0f, 15.0f);
+        g.setColour (Colours::text);
+        g.setFont (panelFont (15.0f, true));
+        g.drawText ("PISTES", 24, 79, 100, 20, juce::Justification::centredLeft);
+        g.setColour (Colours::textDim);
+        g.setFont (panelFont (11.0f));
+        g.drawText ("clic droit = type", 94, 79, 160, 20, juce::Justification::centredLeft);
+        block ({ 12.0f, 514.0f, 250.0f, 146.0f }, {});
 
-        // LED de mesure (4)
-        const int pages = numPages (selTrack());
-        for (int i = 0; i < 4; ++i)
         {
-            const bool on = (padMode == PadMode::Seq && i == page) || (padMode != PadMode::Seq && i < pages && engine.playing.load()
-                            && (int) std::floor (engine.position.load() / 4.0) % juce::jmax (1, pages) == i);
-            g.setColour (on ? juce::Colour (0xffff4136) : juce::Colour (0xff3a3b3d));
-            g.fillEllipse (92.0f + (float) i * 40.0f, lo + 484.0f, 9.0f, 9.0f);
+            const int t = selTrack();
+            juce::String title = "PAS";
+            if (gridStep >= 0) title << " " << (gridStep + 1);
+            if (gridStep >= 0 && isDrum (t))
+            {
+                auto* sm = track (t).insts[(size_t) selInst()].firstSample();
+                title << "  .  " << (sm != nullptr ? sm->name : "PAD " + juce::String (selInst() + 1));
+            }
+            else if (gridStep >= 0 && ! isLooper (t)) title << "  .  " << noteName (currentClip (t).tone[(size_t) gridStep].firstNote());
+            if (gridStep < 0) title = "PAS CHOISI";
+            block ({ 1298.0f, 76.0f, 290.0f, 584.0f }, title);
         }
 
-        // en-tetes des pistes 1-4 et CONTROL
-        for (int t = 0; t < kNumTracks; ++t)
+        block ({ 12.0f, 670.0f, 250.0f, 250.0f }, "EDITION");
         {
-            auto b = juce::Rectangle<float> ((float) (kFaderX + t * kFaderW + 5), lo + 196.0f, (float) kFaderW - 10.0f, 18.0f);
-            g.setColour (juce::Colour (0xffc9cacc));
-            g.fillRect (b);
-            g.setColour (juce::Colours::black);
-            g.setFont (panelFont (13.0f, true));
-            g.drawText (juce::String (t + 1), b, juce::Justification::centred);
+            const int t = selTrack();
+            const char* bankNames[] = { "SOUND", "ENV", "FILTER", "MOD", "FX" };
+            juce::String title = menu ? juce::String ("SON . reglages du menu") : juce::String ("SON . ") + bankNames[(int) bank];
+            if (! menu && isDrum (t)) title << "  .  PAD " << (selInst() + 1);
+            if (lockMode && gridStep >= 0 && ! menu) title = "LOCK SUR LE PAS " + juce::String (gridStep + 1);
+            block ({ 274.0f, 670.0f, 520.0f, 250.0f }, title.substring (0, 30));
         }
-        {
-            auto b = juce::Rectangle<float> ((float) kCtrlX, lo + 196.0f, 1262.0f - (float) kCtrlX, 18.0f);
-            g.setColour (juce::Colour (0xffc9cacc));
-            g.fillRect (b);
-            g.setColour (juce::Colours::black);
-            g.drawText ("CONTROL", b, juce::Justification::centred);
-        }
+        block ({ 806.0f, 670.0f, 782.0f, 250.0f }, "PADS");
 
-        // cadre de la zone des pads
-        g.setColour (print);
-        g.drawLine (290.0f, lo + 196.0f, 290.0f, lo + 588.0f, 1.5f);
-        g.drawLine (1270.0f, lo + 196.0f, 1270.0f, lo + 588.0f, 1.5f);
-        const float sep = (float) (kFaderX + kNumTracks * kFaderW + 3);
-        g.drawLine (sep, lo + 196.0f, sep, lo + 376.0f, 1.0f);
-        for (int t = 1; t < kNumTracks; ++t)
-            g.drawLine ((float) (kFaderX + t * kFaderW), lo + 218.0f, (float) (kFaderX + t * kFaderW), lo + 372.0f, 0.6f);
-
-        // groupe PAD (crochet)
-        g.setFont (panelFont (13.0f, true));
-        g.drawText ("PAD", 1292, (int) (lo + 314), 106, 16, juce::Justification::centred);
-        g.drawLine (1286.0f, lo + 322.0f, 1318.0f, lo + 322.0f, 1.2f);
-        g.drawLine (1372.0f, lo + 322.0f, 1408.0f, lo + 322.0f, 1.2f);
-        g.drawLine (1408.0f, lo + 322.0f, 1408.0f, lo + 552.0f, 1.2f);
+        // ---- ligne d'aide
+        g.setColour (Colours::bgDeep);
+        g.fillRect (0.0f, 926.0f, W, 34.0f);
+        g.setColour (Colours::panelEdge);
+        g.drawHorizontalLine (926, 0.0f, W);
+        g.setColour (Colours::accent);
+        g.fillEllipse (22.0f, 940.0f, 8.0f, 8.0f);
+        g.setColour (Colours::textDim);
+        g.setFont (panelFont (11.0f));
+        g.drawText ("RMC7  .  ANKS LABS", 1380, 930, 200, 30, juce::Justification::centredRight);
     }
 
     void MCR7Editor::popup (const juce::String& title, const juce::String& value, int ms)
@@ -1034,13 +1246,38 @@ namespace mcr7::ui
             else onValueTurn (dx, false);
             return;
         }
-        // ecran SONS : haut/bas = son precedent/suivant (on l'ecoute), gauche/droite = banque
+        if (view == View::Seq)
+        {
+            // grille : gauche/droite = pas choisi, haut/bas = instrument (batterie) ou note (synthe)
+            const int t = selTrack();
+            const int L = clipLength (t);
+            if (dx != 0)
+            {
+                gridStep = gridStep < 0 ? 0 : (gridStep + dx + L) % L;
+                page = gridStep / kStepsPerPage;
+            }
+            if (dy != 0)
+            {
+                if (isDrum (t)) engine.selectedInst[(size_t) t].store (juce::jlimit (0, kDrumInsts - 1, selInst() + dy));
+                else
+                {
+                    gridNote = juce::jlimit (0, 127, gridNote - dy);
+                    if (gridNote < rollBase) rollBase = gridNote;
+                    if (gridNote > rollBase + 15) rollBase = gridNote - 15;
+                }
+            }
+            bindKnobs();
+            bindStepKnobs();
+            return;
+        }
+        // ecran FICHIERS : haut/bas = son precedent/suivant (on l'ecoute), gauche/droite = banque
         if (dy != 0) browserStep (1, dy);
         else         browserStep (0, dx);
     }
 
     void MCR7Editor::browserStep (int what, int delta)
     {
+        if (what == 3) { commitAudition(); return; }   // bouton GARDER
         const int t = selTrack();
         rebuildBrowser();
         if (brBanks.empty()) return;
@@ -1092,31 +1329,49 @@ namespace mcr7::ui
             for (auto& e : brBanks[(size_t) bi.bank].items) bi.items.push_back (e.name);
         bi.page = brPage[(size_t) t];
         // la page suit le son charge quand on navigue avec < SON >
-        bi.empty = type == Choices::TrackLooper ? "Aucune boucle dans Documents/MCR7/Loops.\nEnregistre une boucle (REC) ou glisse un WAV sur la machine."
-                 : type == Choices::TrackSampler ? "Aucun sample dans Documents/MCR7/Samples.\nGlisse un WAV sur la machine ou mets tes WAV dans ce dossier."
+        bi.empty = type == Choices::TrackLooper ? "Aucune boucle dans Documents/RMC7/Loops.\nEnregistre une boucle (REC) ou glisse un WAV sur la machine."
+                 : type == Choices::TrackSampler ? "Aucun sample dans Documents/RMC7/Samples.\nGlisse un WAV sur la machine ou mets tes WAV dans ce dossier."
                                                 : "Rien a choisir";
+    }
+
+    void MCR7Editor::showView (View v)
+    {
+        view = v;
+        if (seqGrid) seqGrid->setVisible (v == View::Seq);
+        if (mixerView) mixerView->setVisible (v == View::Mixer);
+        mainScreen.overlay = v == View::Seq || v == View::Mixer;
+        if (v == View::Seq)   navSel = 0;
+        if (v == View::Mixer) navSel = 2;
+        if (v == View::Files) { navSel = 4; refreshBrowser(); }
+        mainScreen.navSel = navSel;
+        repaintScreens();
+        repaint();
     }
 
     void MCR7Editor::navigate (int tab)
     {
         const int t = selTrack();
-        if (tab != 0) cancelAllAuditions();   // on quitte la page SONS sans ENTER : retour au son d'origine
-        if (tab == 0) { closeMenu(); navSel = 0; refreshBrowser(); repaintScreens(); return; }
+        if (tab != 4) cancelAllAuditions();   // on quitte FICHIERS sans ENTER : retour au son d'origine
         switch (tab)
         {
+            case 0: closeMenu(); showView (View::Seq); break;
             case 1: openSoundEdit(); break;
-            case 2: if (padMode == PadMode::Scene) openSceneEdit(); else openClipEdit(); break;
-            case 3: openTrackSetting (t); break;
-            case 4: openNoteSetting(); break;
-            case 5: openFxEdit(); break;
-            case 6: openScatterEdit(); break;
-            case 7: openSceneEdit(); break;
-            case 8: openRecSetting(); break;
-            case 9: openProjectMenu(); break;
+            case 2: closeMenu(); showView (View::Mixer); break;
+            case 3: openSceneEdit(); break;
+            case 4: closeMenu(); showView (View::Files); break;
+            case 5: openClipEdit(); break;
+            case 6: openTrackSetting (t); break;
+            case 7: openNoteSetting(); break;
+            case 8: openFxEdit(); break;
+            case 9: openScatterEdit(); break;
+            case 10: openRecSetting(); break;
+            case 11: openProjectMenu(); break;
             default: break;
         }
         navSel = tab;
+        mainScreen.navSel = tab;
         repaintScreens();
+        repaint();
     }
 
     // ===================================================================== pads
@@ -1216,8 +1471,9 @@ namespace mcr7::ui
 
             if (shift)
             {
-                stepSel = (stepSel == step) ? -1 : step;
-                bindKnobs();
+                // clic droit sur un pad : choisir ce pas (ses reglages a droite)
+                gridStep = step;
+                bindStepKnobs();
                 return;
             }
 
@@ -1428,6 +1684,18 @@ namespace mcr7::ui
         if (k == juce::KeyPress::escapeKey)  { exitPressed (false); return true; }
 
         const int code = k.getKeyCode();
+        // raccourcis d'edition
+        const auto mods = k.getModifiers();
+        if (mods.isCommandDown())
+        {
+            if (code == 'Z' || code == 'z') { if (mods.isShiftDown()) redo(); else undo(); return true; }
+            if (code == 'Y' || code == 'y') { redo(); return true; }
+            if (code == 'C' || code == 'c') { editAction (0); return true; }
+            if (code == 'V' || code == 'v') { editAction (1); return true; }
+            if (code == 'S' || code == 's') { btnSave.onClick ({}); return true; }
+            if (code == 'O' || code == 'o') { loadProject(); return true; }
+        }
+        if (! k.getModifiers().isCommandDown() && code >= '1' && code < '1' + kNumTracks) { selectTrack (code - '1'); refreshBrowser(); repaintScreens(); return true; }
         if (menu)
         {
             // dans un menu : haut/bas = reglage, gauche/droite = valeur, PageUp/PageDown = section, Entree = action
@@ -1440,6 +1708,7 @@ namespace mcr7::ui
             if (code == juce::KeyPress::returnKey)   { onValueEnter(); return true; }
             return false;
         }
+        if (view == View::Seq && (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey)) { editAction (2); return true; }
         // navigateur : haut/bas = son (on l'ecoute), gauche/droite = banque, Entree = garder, PageUp/PageDown = page
         if (code == juce::KeyPress::upKey)       { arrowPressed (0, -1, false); return true; }
         if (code == juce::KeyPress::downKey)     { arrowPressed (0, 1, false);  return true; }
@@ -1752,15 +2021,28 @@ namespace mcr7::ui
             auto& k = cKnobs[(size_t) i];
             const auto& b = knobBindings[(size_t) i];
             k.slider.setEnabled (b.valid());
-            if (! b.valid()) continue;
+            if (! b.valid())
+            {
+                if (k.caption != "-") { k.caption = "-"; k.valueText = {}; k.repaint(); }
+                continue;
+            }
 
             if (k.slider.getMinimum() != b.min || k.slider.getMaximum() != b.max)
                 k.slider.setRange (b.min, b.max, 1);
-            if (! k.slider.isMouseButtonDown() && (int) k.slider.getValue() != b.get())
-                k.slider.setValue (b.get(), juce::dontSendNotification);
+            int shown = b.get();
+            const bool locked = lockMode && gridStep >= 0 && ! menu && b.motionKind != 0;
+            if (locked)
+            {
+                const int lv = lockValue (b.motionKind, b.motionParam, b.motionUsesInst ? selInst() : 0);
+                if (lv != Motion::kEmpty) shown = lv;
+            }
+            if (! k.slider.isMouseButtonDown() && (int) k.slider.getValue() != shown)
+                k.slider.setValue (shown, juce::dontSendNotification);
 
-            const auto col = stepSel >= 0 ? Colours::warn : Colours::track (selTrack());
-            k.slider.setColour (juce::Slider::rotarySliderFillColourId, col);
+            k.slider.setColour (juce::Slider::rotarySliderFillColourId, locked ? Colours::gold : Colours::accent);
+            const auto cap = b.name.substring (0, 16);
+            const auto val = b.format ? b.format (shown) : juce::String();
+            if (k.caption != cap || k.valueText != val) { k.caption = cap; k.valueText = val; k.repaint(); }
         }
 
         for (int t = 0; t < kNumTracks; ++t)
@@ -1784,6 +2066,8 @@ namespace mcr7::ui
                 if (! sl.isMouseButtonDown() && (int) sl.getValue() != slot.get (idx))
                     sl.setValue (slot.get (idx), juce::dontSendNotification);
                 sl.setColour (juce::Slider::rotarySliderFillColourId, project.globalMfxOn.load() ? Colours::accent : Colours::textDim);
+                const auto cap = juce::String (pd.name).toUpperCase(), val = formatParam (pd, slot.get (idx));
+                if (ks[k]->caption != cap || ks[k]->valueText != val) { ks[k]->caption = cap; ks[k]->valueText = val; ks[k]->repaint(); }
             }
         }
     }
@@ -1824,10 +2108,20 @@ namespace mcr7::ui
         refreshHome();
         refreshChips();
         refreshButtons();
+        refreshStepPanel();
+        refreshHelp();
         repaintScreens();
+        if (seqGrid && seqGrid->isVisible()) seqGrid->repaint();
+        if (mixerView && mixerView->isVisible()) mixerView->repaint();
+        for (auto& st : strips) st->repaint();
+        clipGrid->repaint();
+        lockList->repaint();
+        bpmBox->repaint();
         {
-            const float sc = (float) getWidth() / (float) kW;   // LED de mesure
-            repaint ((int) (80 * sc), (int) ((180 + 474) * sc), (int) (180 * sc), (int) (30 * sc));
+            const float sc = (float) getWidth() / (float) kW;   // barre du haut (master, scene) et titres des blocs
+            repaint ((int) (880 * sc), 0, (int) (310 * sc), (int) (64 * sc));
+            repaint ((int) (1298 * sc), (int) (76 * sc), (int) (290 * sc), (int) (34 * sc));
+            repaint ((int) (274 * sc), (int) (670 * sc), (int) (520 * sc), (int) (34 * sc));
         }
     }
 
@@ -1841,8 +2135,17 @@ namespace mcr7::ui
         btnFilter.lit = bank == Bank::Filter && stepSel < 0;
         btnMod.lit    = bank == Bank::Mod    && stepSel < 0;
         btnFx.lit     = bank == Bank::Fx     && stepSel < 0;
-        btnClip.lit = padMode == PadMode::Clip || padMode == PadMode::Scene;
-        btnClip.blink = padMode == PadMode::Scene;
+        btnClip.lit = padMode == PadMode::Clip;
+        btnClip.blink = false;
+        btnScenePads.lit = padMode == PadMode::Scene;
+        btnTrig.lit = ! lockMode;
+        btnLocks.lit = lockMode;
+        btnLocks.ledColour = Colours::gold;
+        btnFill.lit = engine.fill.load();
+        btnUndo.setEnabled (! undoStack.empty());
+        btnRedo.setEnabled (! redoStack.empty());
+        for (int i = 0; i < 4; ++i) { scopeBtns[(size_t) i]->lit = editScope == i; scopeBtns[(size_t) i]->repaint(); }
+        for (auto* b : { &btnScenePads, &btnTrig, &btnLocks, &btnFill, &btnUndo, &btnRedo }) b->repaint();
         btnSeq.lit  = padMode == PadMode::Seq;
         btnNote.lit = padMode == PadMode::Note;
         btnScatter.lit = padMode == PadMode::Scatter || project.scatterOn.load();
@@ -2178,11 +2481,17 @@ namespace mcr7::ui
         {
             // l'onglet de l'ecran suit le menu ouvert, quelle que soit la facon de l'ouvrir
             struct T { const char* prefix; int tab; };
-            static const T map[] = { { "TONE EDIT", 1 }, { "KIT EDIT", 1 }, { "LOOPER EDIT", 1 }, { "CLIP EDIT", 2 },
-                                     { "FIRST/LAST", 2 }, { "TRACK SETTING", 3 }, { "NOTE MODE", 4 }, { "FX EDIT", 5 },
-                                     { "SCATTER", 6 }, { "SCENE", 7 }, { "RECORDING", 8 }, { "PROJECT", 9 }, { "TEMPO", 9 } };
+            static const T map[] = { { "TONE EDIT", 1 }, { "KIT EDIT", 1 }, { "LOOPER EDIT", 1 }, { "SAMPLER EDIT", 1 }, { "CLIP EDIT", 5 },
+                                     { "FIRST/LAST", 5 }, { "TRACK SETTING", 6 }, { "NOTE MODE", 7 }, { "FX EDIT", 8 },
+                                     { "SCATTER", 9 }, { "SCENE", 3 }, { "RECORDING", 10 }, { "PROJECT", 11 }, { "TEMPO", 11 } };
             navSel = -1;
             for (auto& e : map) if (menu->title.startsWith (e.prefix)) navSel = e.tab;
+            if (view != View::Menu) lastView = view;
+            view = View::Menu;
+            if (seqGrid) seqGrid->setVisible (false);
+            if (mixerView) mixerView->setVisible (false);
+            mainScreen.overlay = false;
+            mainScreen.navSel = navSel;
         }
         mainScreen.menu = detailScreen.menu = menu.get();
         refreshChips();
@@ -2192,10 +2501,11 @@ namespace mcr7::ui
 
     void MCR7Editor::closeMenu()
     {
-        navSel = 0;
+        const bool hadMenu = menu != nullptr;
+        mainScreen.menu = detailScreen.menu = nullptr;
         menu.reset();
         menuReopen = nullptr;
-        mainScreen.menu = detailScreen.menu = nullptr;
+        if (hadMenu || view == View::Menu) showView (lastView == View::Menu ? View::Seq : lastView);
         detailScreen.chips.clear();
         bindKnobs();
         repaintScreens();
@@ -2658,7 +2968,7 @@ namespace mcr7::ui
 
         MenuTab info;
         info.name = "INFO";
-        info.items.push_back (infoItem ("MCR7", [] { return juce::String ("v") + versionString(); }));
+        info.items.push_back (infoItem ("RMC7", [] { return juce::String ("v") + versionString(); }));
         info.items.push_back (infoItem ("Editeur", [] { return juce::String ("ANKS Labs"); }));
         info.items.push_back (infoItem ("Pistes", [] { return juce::String (kNumTracks); }));
         m->tabs.push_back (std::move (info));
@@ -3019,7 +3329,7 @@ namespace mcr7::ui
         smp->sampleRate = engine.loopSampleRate();
         engine.loopState.store (MachineEngine::LoopIdle);   // le moteur peut reutiliser son tampon
 
-        // chaque boucle est gardee en WAV (24 bits) dans Documents/MCR7/Loops
+        // chaque boucle est gardee en WAV (24 bits) dans Documents/RMC7/Loops
         const auto stamp = juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S");
         const auto bars = track (t).clips[(size_t) c].settings.get (ClipP::LoopBars);
         const auto bpm = juce::String ((int) std::lround (engine.currentBpm.load()));
@@ -3087,7 +3397,7 @@ namespace mcr7::ui
     // ===================================================================== fichiers
     juce::File MCR7Editor::userFolder (const juce::String& sub) const
     {
-        auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("MCR7").getChildFile (sub);
+        auto dir = rmc7Dir().getChildFile (sub);
         dir.createDirectory();
         return dir;
     }
@@ -3196,26 +3506,27 @@ namespace mcr7::ui
 
     void MCR7Editor::saveProjectAs()
     {
-        auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("MCR7");
-        dir.createDirectory();
-        chooser = std::make_unique<juce::FileChooser> ("Enregistrer le projet MCR7",
-                                                       dir.getChildFile (juce::File::createLegalFileName (project.name) + ".mcr7"),
-                                                       "*.mcr7");
+        auto dir = rmc7Dir();
+        chooser = std::make_unique<juce::FileChooser> ("Enregistrer le projet RMC7",
+                                                       dir.getChildFile (juce::File::createLegalFileName (project.name) + ".rmc7"),
+                                                       "*.rmc7");
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                                 | juce::FileBrowserComponent::warnAboutOverwriting,
                               [this] (const juce::FileChooser& fc)
         {
             auto f = fc.getResult();
             if (f == juce::File()) return;
-            f = f.withFileExtension ("mcr7");
-            popup ("WRITE", project.saveToFile (f) ? "ENREGISTRE" : "ECHEC", 1300);
+            f = f.withFileExtension ("rmc7");
+            const bool ok = project.saveToFile (f);
+            if (ok) lastProjectFile = f;
+            popup ("SAUVER", ok ? "ENREGISTRE : " + f.getFileName() : juce::String ("ECHEC"), 1300);
         });
     }
 
     void MCR7Editor::loadProject()
     {
-        auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("MCR7");
-        chooser = std::make_unique<juce::FileChooser> ("Ouvrir un projet MCR7", dir, "*.mcr7");
+        auto dir = rmc7Dir();
+        chooser = std::make_unique<juce::FileChooser> ("Ouvrir un projet RMC7", dir, "*.rmc7;*.mcr7");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                               [this] (const juce::FileChooser& fc)
         {
@@ -3336,5 +3647,638 @@ namespace mcr7::ui
         engine.selectedInst[(size_t) t].store (target);
         bindKnobs();
         popup ("INST " + two (target + 1), juce::String (loaded) + " sample(s) charge(s)", 1300);
+    }
+
+    // ===================================================================== v0.14 : l'atelier
+    void MCR7Editor::launchClip (int t, int c)
+    {
+        auto& tr = track (t);
+        UiEvent e;
+        e.track = (int8_t) t;
+        if (c == tr.currentClip.load() && tr.running.load() && tr.queuedClip.load() == -1)
+            e.kind = UiEvent::ToggleTrack;   // re-clic sur le clip en cours : arret de la piste
+        else { e.kind = UiEvent::QueueClip; e.a = (int16_t) c; }
+        engine.push (e);
+    }
+
+    void MCR7Editor::toggleMute (int t)
+    {
+        UiEvent e; e.kind = UiEvent::ToggleTrack; e.track = (int8_t) t;
+        engine.push (e);
+    }
+
+    void MCR7Editor::toggleSolo (int t)
+    {
+        bool othersStopped = track (t).running.load();
+        for (int o = 0; o < kNumTracks; ++o) if (o != t && track (o).running.load()) othersStopped = false;
+        for (int o = 0; o < kNumTracks; ++o)
+        {
+            const bool want = othersStopped ? true : (o == t);   // deuxieme clic : tout le monde rejoue
+            if (track (o).running.load() != want) toggleMute (o);
+        }
+    }
+
+    // ---------------------------------------------------------------- annuler / refaire
+    void MCR7Editor::pushUndo (int t)
+    {
+        Undo u;
+        u.track = t;
+        u.clip = track (t).currentClip.load();
+        u.data = std::make_unique<Clip>();
+        u.data->copyFrom (track (t).clips[(size_t) u.clip]);
+        undoStack.push_back (std::move (u));
+        if (undoStack.size() > 64) undoStack.erase (undoStack.begin());
+        redoStack.clear();
+    }
+
+    void MCR7Editor::undo()
+    {
+        if (undoStack.empty()) { popup ("ANNULER", "rien a annuler", 700); return; }
+        auto u = std::move (undoStack.back());
+        undoStack.pop_back();
+        Undo r;
+        r.track = u.track; r.clip = u.clip;
+        r.data = std::make_unique<Clip>();
+        r.data->copyFrom (track (u.track).clips[(size_t) u.clip]);
+        redoStack.push_back (std::move (r));
+        track (u.track).clips[(size_t) u.clip].copyFrom (*u.data);
+        popup ("ANNULER", "PISTE " + juce::String (u.track + 1) + "  CLIP " + two (u.clip + 1), 600);
+        bindStepKnobs();
+    }
+
+    void MCR7Editor::redo()
+    {
+        if (redoStack.empty()) { popup ("REFAIRE", "rien a refaire", 700); return; }
+        auto r = std::move (redoStack.back());
+        redoStack.pop_back();
+        Undo u;
+        u.track = r.track; u.clip = r.clip;
+        u.data = std::make_unique<Clip>();
+        u.data->copyFrom (track (r.track).clips[(size_t) r.clip]);
+        undoStack.push_back (std::move (u));
+        track (r.track).clips[(size_t) r.clip].copyFrom (*r.data);
+        popup ("REFAIRE", "PISTE " + juce::String (r.track + 1) + "  CLIP " + two (r.clip + 1), 600);
+        bindStepKnobs();
+    }
+
+    // ---------------------------------------------------------------- LOCKS
+    MotionLane* MCR7Editor::findLock (Clip& c, int kind, int param, int inst, bool create)
+    {
+        for (auto& l : c.motion)
+            if (l.lock.load() && l.kind.load() == kind && l.param.load() == param && (kind != Motion::DrumInst || l.inst.load() == inst))
+                return &l;
+        if (! create) return nullptr;
+        for (auto& l : c.motion)
+            if (l.kind.load() == Motion::None)
+            {
+                l.clear();
+                l.param.store (param);
+                l.inst.store (inst);
+                l.lock.store (true);
+                l.kind.store (kind);
+                return &l;
+            }
+        return nullptr;
+    }
+
+    int MCR7Editor::lockValue (int kind, int param, int inst)
+    {
+        if (gridStep < 0) return Motion::kEmpty;
+        if (auto* l = findLock (currentClip (selTrack()), kind, param, inst, false))
+            return l->v[(size_t) gridStep].load();
+        return Motion::kEmpty;
+    }
+
+    void MCR7Editor::setLock (int kind, int param, int inst, int value)
+    {
+        if (gridStep < 0) return;
+        if (auto* l = findLock (currentClip (selTrack()), kind, param, inst, true))
+            l->v[(size_t) gridStep].store ((int16_t) value);
+        else
+            popup ("LOCKS", "plus de place (16 reglages par clip)", 1200);
+    }
+
+    void MCR7Editor::clearLock (MotionLane& lane, int step)
+    {
+        if (! juce::isPositiveAndBelow (step, kMaxSteps)) return;
+        lane.v[(size_t) step].store (Motion::kEmpty);
+        bool any = false;
+        for (auto& x : lane.v) if (x.load() != Motion::kEmpty) any = true;
+        if (! any && lane.lock.load()) lane.clear();
+    }
+
+    bool MCR7Editor::stepHasLock (const Clip& c, int step, int inst) const
+    {
+        for (auto& l : c.motion)
+        {
+            if (! l.lock.load() || l.kind.load() == Motion::None) continue;
+            if (inst >= 0 && l.kind.load() == Motion::DrumInst && l.inst.load() != inst) continue;
+            if (l.v[(size_t) step].load() != Motion::kEmpty) return true;
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- potards du pas choisi
+    void MCR7Editor::bindStepKnobs()
+    {
+        for (auto& b : stepBindings) b = {};
+        const int t = selTrack();
+        if (gridStep >= clipLength (t)) gridStep = -1;
+        if (gridStep < 0 || isLooper (t)) { refreshStepPanel(); return; }
+        const int s = gridStep;
+        auto pct = [] (int v) { return juce::String (v) + " %"; };
+        auto num = [] (int v) { return juce::String (v); };
+        auto sign = [] (int v) { return (v > 0 ? "+" : "") + juce::String (v); };
+        auto rol = [] (int v) { return v <= 1 ? juce::String ("non") : "x" + juce::String (v); };
+        auto cnd = [] (int v) { return Trig::condName (v); };
+
+        if (isDrum (t))
+        {
+            const int inst = selInst();
+            auto* cell = &currentClip (t).drum[(size_t) s][(size_t) inst];
+            if (cell->vel.load() == 0) { refreshStepPanel(); return; }
+            auto lockKnob = [this, t, inst] (int param, const juce::String& name, std::function<juce::String (int)> f)
+            {
+                StepKnob k;
+                k.name = name; k.min = drumDefs[param].min; k.max = drumDefs[param].max; k.fmt = f;
+                k.get = [this, t, inst, param]
+                {
+                    const int lv = lockValue (Motion::DrumInst, param, inst);
+                    return lv != Motion::kEmpty ? lv : track (t).insts[(size_t) inst].p.get (param);
+                };
+                k.set = [this, inst, param] (int v) { setLock (Motion::DrumInst, param, inst, v); };
+                return k;
+            };
+            stepBindings[0] = lockKnob (DrumP::Coarse, "PITCH", sign);
+            stepBindings[1] = { "VELOCITE", 1, 127, [cell] { return (int) cell->vel.load(); }, [cell] (int v) { cell->vel.store ((uint8_t) v); }, num };
+            stepBindings[2] = lockKnob (DrumP::AenvD, "DECAY", num);
+            stepBindings[3] = { "PROBABILITE", 0, 100, [cell] { return 100 - (int) cell->mte.load(); }, [cell] (int v) { cell->mte.store ((uint8_t) (100 - v)); }, pct };
+            stepBindings[4] = { "CONDITION", 0, Trig::kNumConds - 1, [cell] { return (int) cell->cond.load(); }, [cell] (int v) { cell->cond.store ((uint8_t) v); }, cnd };
+            stepBindings[5] = { "DECALAGE", -50, 50, [cell] { return (int) cell->sta.load(); }, [cell] (int v) { cell->sta.store ((int8_t) v); }, sign };
+            stepBindings[6] = { "ROULEMENT", 1, 4, [cell] { return (int) cell->sub.load(); }, [cell] (int v) { cell->sub.store ((uint8_t) v); }, rol };
+            stepBindings[7] = lockKnob (DrumP::Level, "GAIN", num);
+        }
+        else
+        {
+            auto* st = &currentClip (t).tone[(size_t) s];
+            if (st->isEmpty()) { refreshStepPanel(); return; }
+            stepBindings[0] = { "NOTE", 0, 127, [st] { return st->firstNote(); },
+                                [st] (int v)
+                                {
+                                    const int d = v - st->firstNote();
+                                    for (auto& n : st->note) { const int x = n.load(); if (x >= 0) n.store ((int8_t) juce::jlimit (0, 127, x + d)); }
+                                },
+                                [] (int v) { return juce::MidiMessage::getMidiNoteName (v, true, true, 4); } };
+            stepBindings[1] = { "VELOCITE", 1, 127, [st] { int v = 0; for (int n = 0; n < kNotesPerStep; ++n) if (st->note[(size_t) n].load() >= 0) v = juce::jmax (v, (int) st->vel[(size_t) n].load()); return juce::jmax (1, v); },
+                                [st] (int v) { for (int n = 0; n < kNotesPerStep; ++n) if (st->note[(size_t) n].load() >= 0) st->vel[(size_t) n].store ((uint8_t) v); }, num };
+            stepBindings[2] = { "DUREE", 1, 64, [st] { for (int n = 0; n < kNotesPerStep; ++n) if (st->note[(size_t) n].load() >= 0) return (int) st->len[(size_t) n].load(); return 4; },
+                                [st] (int v) { for (int n = 0; n < kNotesPerStep; ++n) if (st->note[(size_t) n].load() >= 0) st->len[(size_t) n].store ((uint8_t) v); },
+                                [] (int v) { return juce::String ((double) v / 4.0, v % 4 == 0 ? 0 : 2) + (v <= 4 ? " pas" : " pas"); } };
+            stepBindings[3] = { "PROBABILITE", 0, 100, [st] { return (int) st->prob.load(); }, [st] (int v) { st->prob.store ((uint8_t) v); }, pct };
+            stepBindings[4] = { "CONDITION", 0, Trig::kNumConds - 1, [st] { return (int) st->cond.load(); }, [st] (int v) { st->cond.store ((uint8_t) v); }, cnd };
+            stepBindings[5] = { "DECALAGE", -50, 50, [st] { return (int) st->sta.load(); }, [st] (int v) { st->sta.store ((int8_t) v); }, sign };
+            stepBindings[6] = { "ROULEMENT", 1, 4, [st] { return (int) st->sub.load(); }, [st] (int v) { st->sub.store ((uint8_t) v); }, rol };
+            stepBindings[7] = { "GLISSE", 0, 1, [st] { return (int) st->slide.load(); }, [st] (int v) { st->slide.store ((uint8_t) v); },
+                                [] (int v) { return v ? juce::String ("oui") : juce::String ("non"); } };
+        }
+        for (int i = 0; i < 8; ++i)
+        {
+            auto& k = stepKnobs[(size_t) i];
+            const auto& b = stepBindings[(size_t) i];
+            if (b.valid()) k.slider.setRange (b.min, b.max, 1);
+        }
+        refreshStepPanel();
+    }
+
+    void MCR7Editor::refreshStepPanel()
+    {
+        static const char* drumNames[8] = { "PITCH", "VELOCITE", "DECAY", "PROBABILITE", "CONDITION", "DECALAGE", "ROULEMENT", "GAIN" };
+        static const char* toneNames[8] = { "NOTE", "VELOCITE", "DUREE", "PROBABILITE", "CONDITION", "DECALAGE", "ROULEMENT", "GLISSE" };
+        const bool drum = isDrum (selTrack());
+        // le pas a ete efface entre-temps : on relie les potards
+        if (gridStep >= 0 && ! isLooper (selTrack()))
+        {
+            const bool empty = drum ? currentClip (selTrack()).drum[(size_t) gridStep][(size_t) selInst()].vel.load() == 0
+                                    : currentClip (selTrack()).tone[(size_t) gridStep].isEmpty();
+            if (empty == stepBindings[1].valid()) { bindStepKnobs(); return; }
+        }
+        for (int i = 0; i < 8; ++i)
+        {
+            auto& k = stepKnobs[(size_t) i];
+            const auto& b = stepBindings[(size_t) i];
+            k.slider.setEnabled (b.valid());
+            juce::String cap = b.valid() ? b.name : juce::String (drum ? drumNames[i] : toneNames[i]);
+            juce::String val = b.valid() ? b.fmt (b.get()) : juce::String ("-");
+            if (b.valid() && ! k.slider.isMouseButtonDown() && (int) k.slider.getValue() != b.get())
+                k.slider.setValue (b.get(), juce::dontSendNotification);
+            if (! b.valid() && k.slider.getValue() != k.slider.getMinimum())
+                k.slider.setValue (k.slider.getMinimum(), juce::dontSendNotification);
+            if (k.caption != cap || k.valueText != val) { k.caption = cap; k.valueText = val; k.repaint(); }
+        }
+    }
+
+    void MCR7Editor::refreshHelp()
+    {
+        // ligne d'aide : ce que fait l'element sous la souris
+        juce::String txt;
+        if (auto* c = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse())
+        {
+            for (auto* p = c; p != nullptr && p != this; p = p->getParentComponent())
+            {
+                if (auto* tc = dynamic_cast<juce::TooltipClient*> (p)) txt = tc->getTooltip();
+                if (txt.isEmpty()) txt = p->getHelpText();
+                if (txt.isNotEmpty()) break;
+            }
+        }
+        if (txt.isEmpty())
+        {
+            if (view == View::Files) txt = "FICHIERS : fleches haut/bas = son suivant (on l'ecoute), gauche/droite = banque, ENTER ou GARDER = garder le son.";
+            else if (view == View::Menu) txt = "Clic sur un reglage puis < > pour le changer ; C1-C4 reglent les 4 reglages encadres. Onglet SEQUENCE = revenir.";
+            else txt = "Espace = lecture   Ctrl+Z = annuler   Ctrl+C / Ctrl+V = copier / coller   Suppr = effacer   fleches = changer de pas";
+        }
+        if (helpLine.getText() != txt) helpLine.setText (txt, juce::dontSendNotification);
+    }
+
+    // ---------------------------------------------------------------- EDITION
+    void MCR7Editor::editAction (int action)
+    {
+        const int t = selTrack();
+        auto& clip = currentClip (t);
+        const bool drum = isDrum (t);
+        const int L = juce::jmax (1, clipLength (t));
+        const int inst = selInst();
+        static const char* names[8] = { "COPIER", "COLLER", "EFFACER", "VIDER LE CLIP", "DECALER", "DECALER", "INVERSER", "DOUBLER" };
+
+        if (isLooper (t) && editScope != 3 && action != 0 && action != 1) { popup (names[action], "piste LOOPER : rien a faire", 900); return; }
+
+        // ---- VIDER LE CLIP et DOUBLER ne dependent pas de la portee
+        if (action == 3)
+        {
+            pushUndo (t);
+            for (auto& s : clip.tone) s.clear();
+            for (auto& row : clip.drum) for (auto& c : row) c.clear();
+            for (auto& l : clip.motion) l.clear();
+            popup ("VIDER", "CLIP " + two (track (t).currentClip.load() + 1), 800);
+            bindStepKnobs();
+            return;
+        }
+        if (action == 7)
+        {
+            if (L * 2 > kMaxSteps) { popup ("DOUBLER", "deja 128 pas au maximum", 900); return; }
+            pushUndo (t);
+            for (int s = 0; s < L; ++s)
+            {
+                auto& a = clip.tone[(size_t) s]; auto& b = clip.tone[(size_t) (s + L)];
+                for (int n = 0; n < kNotesPerStep; ++n)
+                {
+                    b.note[(size_t) n].store (a.note[(size_t) n].load()); b.vel[(size_t) n].store (a.vel[(size_t) n].load());
+                    b.len[(size_t) n].store (a.len[(size_t) n].load());
+                }
+                b.sta.store (a.sta.load()); b.prob.store (a.prob.load()); b.cond.store (a.cond.load()); b.sub.store (a.sub.load()); b.slide.store (a.slide.load());
+                for (int i = 0; i < kDrumInsts; ++i)
+                {
+                    auto& x = clip.drum[(size_t) s][(size_t) i]; auto& y = clip.drum[(size_t) (s + L)][(size_t) i];
+                    y.vel.store (x.vel.load()); y.mte.store (x.mte.load()); y.sub.store (x.sub.load()); y.sta.store (x.sta.load()); y.cond.store (x.cond.load());
+                }
+                for (auto& l : clip.motion) l.v[(size_t) (s + L)].store (l.v[(size_t) s].load());
+            }
+            clip.settings.set (clipDefs, ClipP::StepLen, L * 2);
+            popup ("DOUBLER", juce::String (L * 2) + " PAS", 800);
+            return;
+        }
+
+        // ---- les autres selon la portee
+        auto copyCell = [] (DrumCell& d, const DrumCell& s)
+        { d.vel.store (s.vel.load()); d.mte.store (s.mte.load()); d.sub.store (s.sub.load()); d.sta.store (s.sta.load()); d.cond.store (s.cond.load()); };
+        auto copyTone = [] (ToneStep& d, const ToneStep& s)
+        {
+            for (int n = 0; n < kNotesPerStep; ++n)
+            { d.note[(size_t) n].store (s.note[(size_t) n].load()); d.vel[(size_t) n].store (s.vel[(size_t) n].load()); d.len[(size_t) n].store (s.len[(size_t) n].load()); }
+            d.sta.store (s.sta.load()); d.prob.store (s.prob.load()); d.cond.store (s.cond.load()); d.sub.store (s.sub.load()); d.slide.store (s.slide.load());
+        };
+        // permutation des pas 0..L-1 : decalage ou inversion (une ligne, ou tout le clip)
+        auto permute = [&] (std::function<int (int)> src, bool wholeClip)
+        {
+            Clip tmp;
+            tmp.copyFrom (clip);
+            for (int s = 0; s < L; ++s)
+            {
+                const int from = src (s);
+                if (drum && ! wholeClip) { copyCell (clip.drum[(size_t) s][(size_t) inst], tmp.drum[(size_t) from][(size_t) inst]); continue; }
+                copyTone (clip.tone[(size_t) s], tmp.tone[(size_t) from]);
+                for (int i = 0; i < kDrumInsts; ++i) copyCell (clip.drum[(size_t) s][(size_t) i], tmp.drum[(size_t) from][(size_t) i]);
+                for (size_t l = 0; l < clip.motion.size(); ++l) clip.motion[l].v[(size_t) s].store (tmp.motion[l].v[(size_t) from].load());
+            }
+        };
+
+        const int scope = editScope;
+        if (scope == 3)
+        {
+            // ---- SCENE
+            const int sc = project.currentScene.load() >= 0 ? project.currentScene.load() : selScene;
+            auto& scene = project.scenes[(size_t) juce::jlimit (0, kNumScenes - 1, sc)];
+            if (action == 0)
+            {
+                for (int i = 0; i < kNumTracks; ++i) clipboard.scene[(size_t) i] = scene.clip[(size_t) i].load();
+                clipboard.kind = 3;
+                popup ("COPIER", "SCENE " + juce::String (sc + 1), 800);
+            }
+            else if (action == 1)
+            {
+                if (clipboard.kind != 3) { popup ("COLLER", "copie d'abord une scene", 900); return; }
+                for (int i = 0; i < kNumTracks; ++i) scene.clip[(size_t) i].store (clipboard.scene[(size_t) i]);
+                scene.used.store (true);
+                popup ("COLLER", "SCENE " + juce::String (sc + 1), 800);
+            }
+            else if (action == 2) { scene.clear(); popup ("EFFACER", "SCENE " + juce::String (sc + 1), 800); }
+            else popup (names[action], "pas pour une scene", 800);
+            return;
+        }
+
+        if (scope == 0)
+        {
+            // ---- PAS
+            if (gridStep < 0) { popup (names[action], "choisis d'abord un pas", 900); return; }
+            const int s = gridStep;
+            if (action == 0)
+            {
+                clipboard.kind = 0; clipboard.drum = drum;
+                for (int i = 0; i < kDrumInsts; ++i)
+                {
+                    auto& c = clip.drum[(size_t) s][(size_t) i];
+                    clipboard.col[(size_t) (i * 5)] = c.vel.load(); clipboard.col[(size_t) (i * 5 + 1)] = c.mte.load();
+                    clipboard.col[(size_t) (i * 5 + 2)] = c.sub.load(); clipboard.col[(size_t) (i * 5 + 3)] = (uint8_t) c.sta.load();
+                    clipboard.col[(size_t) (i * 5 + 4)] = c.cond.load();
+                }
+                auto& st = clip.tone[(size_t) s];
+                for (int n = 0; n < kNotesPerStep; ++n)
+                {
+                    clipboard.step[(size_t) (n * 3)] = st.note[(size_t) n].load(); clipboard.step[(size_t) (n * 3 + 1)] = st.vel[(size_t) n].load();
+                    clipboard.step[(size_t) (n * 3 + 2)] = st.len[(size_t) n].load();
+                }
+                clipboard.step[12] = st.sta.load(); clipboard.step[13] = st.prob.load(); clipboard.step[14] = st.cond.load();
+                clipboard.step[15] = st.sub.load(); clipboard.step[16] = st.slide.load();
+                popup ("COPIER", "PAS " + juce::String (s + 1), 700);
+                return;
+            }
+            pushUndo (t);
+            if (action == 1)
+            {
+                if (clipboard.kind != 0) { popup ("COLLER", "copie d'abord un pas", 900); return; }
+                for (int i = 0; i < kDrumInsts; ++i)
+                {
+                    auto& c = clip.drum[(size_t) s][(size_t) i];
+                    c.vel.store (clipboard.col[(size_t) (i * 5)]); c.mte.store (clipboard.col[(size_t) (i * 5 + 1)]);
+                    c.sub.store (juce::jmax<uint8_t> (1, clipboard.col[(size_t) (i * 5 + 2)])); c.sta.store ((int8_t) clipboard.col[(size_t) (i * 5 + 3)]);
+                    c.cond.store (clipboard.col[(size_t) (i * 5 + 4)]);
+                }
+                auto& st = clip.tone[(size_t) s];
+                for (int n = 0; n < kNotesPerStep; ++n)
+                {
+                    st.note[(size_t) n].store ((int8_t) clipboard.step[(size_t) (n * 3)]); st.vel[(size_t) n].store ((uint8_t) clipboard.step[(size_t) (n * 3 + 1)]);
+                    st.len[(size_t) n].store ((uint8_t) juce::jmax (1, clipboard.step[(size_t) (n * 3 + 2)]));
+                }
+                st.sta.store ((int8_t) clipboard.step[12]); st.prob.store ((uint8_t) clipboard.step[13]); st.cond.store ((uint8_t) clipboard.step[14]);
+                st.sub.store ((uint8_t) juce::jmax (1, clipboard.step[15])); st.slide.store ((uint8_t) clipboard.step[16]);
+                popup ("COLLER", "PAS " + juce::String (s + 1), 700);
+            }
+            else if (action == 2)
+            {
+                if (drum) for (auto& c : clip.drum[(size_t) s]) c.clear();
+                else clip.tone[(size_t) s].clear();
+                for (auto& l : clip.motion) if (l.lock.load()) clearLock (l, s);
+                popup ("EFFACER", "PAS " + juce::String (s + 1), 600);
+            }
+            else if (action == 4 || action == 5)
+            {
+                // le pas change de place avec son voisin
+                const int o = (s + (action == 4 ? -1 : 1) + L) % L;
+                permute ([s, o] (int x) { return x == s ? o : x == o ? s : x; }, true);
+                gridStep = o;
+                popup ("DECALER", "PAS " + juce::String (s + 1) + " > " + juce::String (o + 1), 600);
+            }
+            else popup (names[action], "pas pour un seul pas", 800);
+            bindStepKnobs();
+            return;
+        }
+
+        // ---- LIGNE (instrument choisi ; tout le clip pour un synthe) ou PISTE (tout le clip)
+        const bool whole = scope == 2 || ! drum;
+        if (action == 0)
+        {
+            if (whole)
+            {
+                clipboard.kind = 2;
+                clipboard.clip = std::make_unique<Clip>();
+                clipboard.clip->copyFrom (clip);
+                popup ("COPIER", "CLIP " + two (track (t).currentClip.load() + 1), 700);
+            }
+            else
+            {
+                clipboard.kind = 1;
+                clipboard.row.assign ((size_t) kMaxSteps, {});
+                for (int s = 0; s < kMaxSteps; ++s)
+                {
+                    auto& c = clip.drum[(size_t) s][(size_t) inst];
+                    clipboard.row[(size_t) s] = { c.vel.load(), c.mte.load(), c.sub.load(), c.sta.load(), c.cond.load() };
+                }
+                popup ("COPIER", "LIGNE PAD " + juce::String (inst + 1), 700);
+            }
+            return;
+        }
+        pushUndo (t);
+        switch (action)
+        {
+            case 1:
+                if (clipboard.kind == 2 && clipboard.clip != nullptr)
+                {
+                    // on garde le son du clip, on colle les pas
+                    const int len = clipboard.clip->settings.get (ClipP::StepLen);
+                    for (int s = 0; s < kMaxSteps; ++s)
+                    {
+                        copyTone (clip.tone[(size_t) s], clipboard.clip->tone[(size_t) s]);
+                        for (int i = 0; i < kDrumInsts; ++i) copyCell (clip.drum[(size_t) s][(size_t) i], clipboard.clip->drum[(size_t) s][(size_t) i]);
+                    }
+                    for (size_t l = 0; l < clip.motion.size(); ++l)
+                    {
+                        auto& d = clip.motion[l]; const auto& sr = clipboard.clip->motion[l];
+                        d.kind.store (sr.kind.load()); d.param.store (sr.param.load()); d.inst.store (sr.inst.load()); d.lock.store (sr.lock.load());
+                        for (size_t k = 0; k < (size_t) kMaxSteps; ++k) d.v[k].store (sr.v[k].load());
+                    }
+                    clip.settings.set (clipDefs, ClipP::StepLen, len);
+                    popup ("COLLER", "CLIP", 700);
+                }
+                else if (clipboard.kind == 1 && drum)
+                {
+                    for (int s = 0; s < kMaxSteps; ++s)
+                    {
+                        auto& c = clip.drum[(size_t) s][(size_t) inst];
+                        const auto& r = clipboard.row[(size_t) s];
+                        c.vel.store ((uint8_t) r[0]); c.mte.store ((uint8_t) r[1]); c.sub.store ((uint8_t) juce::jmax (1, r[2]));
+                        c.sta.store ((int8_t) r[3]); c.cond.store ((uint8_t) r[4]);
+                    }
+                    popup ("COLLER", "LIGNE PAD " + juce::String (inst + 1), 700);
+                }
+                else popup ("COLLER", "rien a coller ici", 900);
+                break;
+            case 2:
+                if (whole)
+                {
+                    for (auto& s : clip.tone) s.clear();
+                    for (auto& row : clip.drum) for (auto& c : row) c.clear();
+                    for (auto& l : clip.motion) if (l.lock.load()) l.clear();
+                    popup ("EFFACER", "CLIP", 700);
+                }
+                else
+                {
+                    for (int s = 0; s < kMaxSteps; ++s) clip.drum[(size_t) s][(size_t) inst].clear();
+                    popup ("EFFACER", "LIGNE PAD " + juce::String (inst + 1), 700);
+                }
+                break;
+            case 4: permute ([L] (int x) { return (x + 1) % L; }, whole); popup ("DECALER", "< 1 PAS", 500); break;
+            case 5: permute ([L] (int x) { return (x - 1 + L) % L; }, whole); popup ("DECALER", "1 PAS >", 500); break;
+            case 6: permute ([L] (int x) { return L - 1 - x; }, whole); popup ("INVERSER", whole ? "CLIP" : "LIGNE", 600); break;
+            default: break;
+        }
+        bindStepKnobs();
+    }
+
+    // ---------------------------------------------------------------- GENERER
+    void MCR7Editor::showGenerateMenu()
+    {
+        juce::PopupMenu pm;
+        const bool drum = isDrum (selTrack());
+        pm.addSectionHeader (drum ? "GENERER sur la ligne choisie" : "GENERER sur le clip");
+        juce::PopupMenu euc;
+        for (int k : { 2, 3, 4, 5, 6, 7, 9, 11, 13 }) euc.addItem (100 + k, juce::String (k) + " coups repartis");
+        pm.addSubMenu ("Rythme euclidien", euc);
+        pm.addItem (2, "Hasard leger (25 %)");
+        pm.addItem (3, "Hasard fort (50 %)");
+        pm.addItem (4, "Accidents (bouger, retirer, ajouter quelques coups)");
+        pm.addSeparator();
+        pm.addItem (5, "Velocites au hasard");
+        pm.addItem (6, "Probabilites au hasard");
+        pm.addItem (7, "Roulements au hasard");
+        pm.addItem (8, "Conditions au hasard (1:2, 3:4...)");
+        pm.addItem (9, "Decalages au hasard (groove)");
+        pm.showMenuAsync (juce::PopupMenu::Options(), [this] (int r)
+        {
+            if (r >= 100) generate (1, r - 100);
+            else if (r > 0) generate (r, 0);
+        });
+    }
+
+    void MCR7Editor::generate (int kind, int amount)
+    {
+        const int t = selTrack();
+        if (isLooper (t)) return;
+        auto& clip = currentClip (t);
+        const bool drum = isDrum (t);
+        const int L = juce::jmax (1, clipLength (t));
+        const int inst = selInst();
+        juce::Random rng;
+        pushUndo (t);
+        const int vel = project.global.get (GlobalP::PadVelo);
+
+        // notes possibles pour un synthe : celles deja dans le clip, sinon une gamme sombre (phrygien) autour de la note choisie
+        std::vector<int> pool;
+        if (! drum)
+        {
+            for (int s = 0; s < L; ++s) for (auto& n : clip.tone[(size_t) s].note) if (n.load() >= 0) pool.push_back (n.load());
+            if (pool.empty()) for (int d : { 0, 1, 3, 5, 7, 8, 10, 12 }) pool.push_back (juce::jlimit (0, 127, gridNote + d));
+        }
+        auto setHit = [&] (int s, bool on)
+        {
+            if (drum)
+            {
+                auto& c = clip.drum[(size_t) s][(size_t) inst];
+                if (on) { if (c.vel.load() == 0) { c.clear(); c.vel.store ((uint8_t) vel); } }
+                else c.clear();
+            }
+            else
+            {
+                auto& st = clip.tone[(size_t) s];
+                if (on)
+                {
+                    if (st.isEmpty())
+                    {
+                        st.clear();
+                        st.note[0].store ((int8_t) pool[(size_t) rng.nextInt ((int) pool.size())]);
+                        st.vel[0].store ((uint8_t) vel);
+                        st.len[0].store (4);
+                    }
+                }
+                else st.clear();
+            }
+        };
+        auto isHit = [&] (int s) { return drum ? clip.drum[(size_t) s][(size_t) inst].vel.load() > 0 : ! clip.tone[(size_t) s].isEmpty(); };
+
+        switch (kind)
+        {
+            case 1:   // euclidien (Bjorklund simple) avec une rotation au hasard
+            {
+                const int k = juce::jlimit (1, L, amount);
+                const int rot = rng.nextInt (L);
+                for (int s = 0; s < L; ++s)
+                {
+                    const int i = (s + rot) % L;
+                    setHit (s, (i * k) % L < k);
+                }
+                popup ("EUCLIDIEN", juce::String (k) + " / " + juce::String (L), 800);
+                break;
+            }
+            case 2: case 3:
+            {
+                const int p = kind == 2 ? 25 : 50;
+                for (int s = 0; s < L; ++s) setHit (s, rng.nextInt (100) < p);
+                popup ("HASARD", juce::String (p) + " %", 700);
+                break;
+            }
+            case 4:
+            {
+                for (int j = 0; j < juce::jmax (2, L / 6); ++j)
+                {
+                    const int s = rng.nextInt (L);
+                    const int a = rng.nextInt (3);
+                    if (a == 0) setHit (s, ! isHit (s));
+                    else if (a == 1 && isHit (s))
+                    {
+                        const int o = (s + (rng.nextBool() ? 1 : -1) + L) % L;
+                        if (! isHit (o)) { setHit (o, true); setHit (s, false); }
+                    }
+                    else setHit (s, true);
+                }
+                popup ("ACCIDENTS", "", 600);
+                break;
+            }
+            default:
+            {
+                for (int s = 0; s < L; ++s)
+                {
+                    if (! isHit (s)) continue;
+                    if (drum)
+                    {
+                        auto& c = clip.drum[(size_t) s][(size_t) inst];
+                        if (kind == 5) c.vel.store ((uint8_t) juce::jlimit (20, 127, 60 + rng.nextInt (68)));
+                        if (kind == 6) c.mte.store ((uint8_t) (rng.nextInt (3) == 0 ? 25 + rng.nextInt (50) : 0));
+                        if (kind == 7) c.sub.store ((uint8_t) (rng.nextInt (5) == 0 ? 2 + rng.nextInt (3) : 1));
+                        if (kind == 8) { static const int pick[] = { 0, 0, 0, 5, 6, 10, 12, 1, 3 }; c.cond.store ((uint8_t) pick[rng.nextInt (9)]); }
+                        if (kind == 9) c.sta.store ((int8_t) (rng.nextInt (21) - 10));
+                    }
+                    else
+                    {
+                        auto& st = clip.tone[(size_t) s];
+                        if (kind == 5) for (auto& v : st.vel) v.store ((uint8_t) juce::jlimit (20, 127, 60 + rng.nextInt (68)));
+                        if (kind == 6) st.prob.store ((uint8_t) (rng.nextInt (3) == 0 ? 50 + rng.nextInt (40) : 100));
+                        if (kind == 7) st.sub.store ((uint8_t) (rng.nextInt (5) == 0 ? 2 + rng.nextInt (3) : 1));
+                        if (kind == 8) { static const int pick[] = { 0, 0, 0, 5, 6, 10, 12, 1, 3 }; st.cond.store ((uint8_t) pick[rng.nextInt (9)]); }
+                        if (kind == 9) st.sta.store ((int8_t) (rng.nextInt (21) - 10));
+                    }
+                }
+                popup ("GENERER", "fait (Ctrl+Z pour revenir)", 800);
+                break;
+            }
+        }
+        bindStepKnobs();
     }
 }

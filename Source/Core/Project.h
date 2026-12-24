@@ -32,6 +32,11 @@ namespace mcr7
         std::array<std::atomic<uint8_t>, kNotesPerStep> vel;   // 1-127
         std::array<std::atomic<uint8_t>, kNotesPerStep> len;   // en quarts de pas (4 = 1 pas)
         std::atomic<int8_t> sta { 0 };                         // decalage -50..+50 % du pas
+        // v0.14 : reglages du pas (comme les machines Elektron)
+        std::atomic<uint8_t> prob { 100 };                     // probabilite de jouer 0-100 %
+        std::atomic<uint8_t> cond { 0 };                       // condition (Trig::condName)
+        std::atomic<uint8_t> sub { 1 };                        // roulement : 1 = normal, 2-4 = repetitions dans le pas
+        std::atomic<uint8_t> slide { 0 };                      // glisse : la note se lie a la suivante
 
         void clear() noexcept
         {
@@ -42,6 +47,10 @@ namespace mcr7
                 len [(size_t) i].store (4, std::memory_order_relaxed);
             }
             sta.store (0, std::memory_order_relaxed);
+            prob.store (100, std::memory_order_relaxed);
+            cond.store (0, std::memory_order_relaxed);
+            sub.store (1, std::memory_order_relaxed);
+            slide.store (0, std::memory_order_relaxed);
         }
 
         bool isEmpty() const noexcept
@@ -68,8 +77,9 @@ namespace mcr7
     {
         std::atomic<uint8_t> vel { 0 };   // 0 = pas de note
         std::atomic<uint8_t> mte { 0 };   // probabilite de silence 0-100 %
-        std::atomic<uint8_t> sub { 1 };   // 1 = normal, 2 = 1/2, 3 = 1/3
+        std::atomic<uint8_t> sub { 1 };   // roulement : 1 = normal, 2-4 = repetitions dans le pas
         std::atomic<int8_t>  sta { 0 };   // decalage -50..+50 % du pas
+        std::atomic<uint8_t> cond { 0 };  // condition (Trig::condName)
 
         void clear() noexcept
         {
@@ -77,6 +87,7 @@ namespace mcr7
             mte.store (0, std::memory_order_relaxed);
             sub.store (1, std::memory_order_relaxed);
             sta.store (0, std::memory_order_relaxed);
+            cond.store (0, std::memory_order_relaxed);
         }
     };
 
@@ -103,15 +114,60 @@ namespace mcr7
         constexpr int16_t kEmpty = -32768;
     }
 
+    // ---------------------------------------------------------------- conditions de pas (facon Elektron)
+    namespace Trig
+    {
+        // 0 = toujours, 1 FILL, 2 !FILL, 3 1ER, 4 !1ER, puis A:B (joue au passage A d'un cycle de B boucles)
+        constexpr int kNumConds = 5 + 35;
+        inline void condAB (int c, int& a, int& b)
+        {
+            int i = c - 5;
+            for (b = 2; b <= 8; ++b) { if (i < b) { a = i + 1; return; } i -= b; }
+            a = 1; b = 2;
+        }
+        inline juce::String condName (int c)
+        {
+            switch (c)
+            {
+                case 0: return "TOUJOURS";
+                case 1: return "FILL";
+                case 2: return "!FILL";
+                case 3: return "1ER";
+                case 4: return "!1ER";
+                default: { int a, b; condAB (c, a, b); return juce::String (a) + ":" + juce::String (b); }
+            }
+        }
+        // le pas joue-t-il ? loop = nombre de boucles du clip depuis PLAY, fill = bouton FILL tenu
+        inline bool condPasses (int c, long long loop, bool fill)
+        {
+            switch (c)
+            {
+                case 0: return true;
+                case 1: return fill;
+                case 2: return ! fill;
+                case 3: return loop == 0;
+                case 4: return loop != 0;
+                default: { int a, b; condAB (c, a, b); return (int) (loop % b) == a - 1; }
+            }
+        }
+    }
+
     struct MotionLane
     {
         std::atomic<int> kind { Motion::None };
         std::atomic<int> param { 0 };
         std::atomic<int> inst { 0 };
         std::array<std::atomic<int16_t>, kMaxSteps> v;
+        // LOCK (v0.14) : la valeur ne vaut que pour le pas ; au pas suivant le reglage reprend sa valeur
+        std::atomic<bool> lock { false };
+        mutable std::atomic<int> base { Motion::kEmpty };      // (moteur) valeur d'avant le lock
+        mutable std::atomic<bool> lockActive { false };        // (moteur) un lock est en cours
 
         void clear() noexcept
         {
+            lock.store (false);
+            base.store (Motion::kEmpty);
+            lockActive.store (false);
             kind.store (Motion::None);
             param.store (0);
             inst.store (0);

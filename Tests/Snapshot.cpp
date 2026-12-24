@@ -61,6 +61,11 @@ static void snap (juce::AudioProcessorEditor& ed, const juce::String& name)
     std::printf ("capture %s\n", f.getFullPathName().toRawUTF8());
 }
 
+static void key (juce::Component& ed, int code, juce::ModifierKeys m = {})
+{
+    ed.keyPressed (juce::KeyPress (code, m, 0));
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -68,143 +73,111 @@ int main()
     proc.prepareToPlay (48000.0, 512);
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setVisible (true);
+    auto& pj = proc.getProject();
+    auto* scr = findDisplay (*ed);
 
     auto pads = findPads (*ed);
     std::printf ("pads=%d\n", (int) pads.size());
 
-    snap (*ed, "1_home");
-    const juce::String before = proc.getProject().tracks[1].tone.name;
-    findDisplay (*ed)->onTrackClicked (1);
-    findDisplay (*ed)->onBankClicked (1);
-    findDisplay (*ed)->onItemClicked (2);
-    snap (*ed, "1b_browser");
+    // ---- piste 1 : un rythme
     {
-        // ecoute : le son change tout de suite, sortir sans ENTER remet l'original, ENTER garde
-        auto& tone = proc.getProject().tracks[1].tone;
-        const juce::String heard = tone.name;
-        findDisplay (*ed)->onTrackClicked (0);                // on quitte : retour au son d'origine
-        const juce::String back = proc.getProject().tracks[1].tone.name;
-        findDisplay (*ed)->onTrackClicked (1);
-        findDisplay (*ed)->onItemClicked (4);
-        findDisplay (*ed)->onItemClicked (4);                 // 2e clic = garder
-        const juce::String kept = tone.name;
-        findDisplay (*ed)->onNavClicked (5);                  // on change de page
-        const bool okA = heard != before && back == before && kept != before && tone.name == kept;
-        std::printf ("ecoute : entendu %s, retour %s, garde %s -> %s\n", heard.toRawUTF8(), back.toRawUTF8(), kept.toRawUTF8(),
-                     okA ? "OK" : "ECHEC");
-        findDisplay (*ed)->onNavClicked (0);
+        auto& c = pj.tracks[0].clips[0];
+        for (int s : { 0, 4, 8, 12 }) c.drum[(size_t) s][8].vel.store (118);
+        for (int s : { 4, 12 }) c.drum[(size_t) s][9].vel.store (100);
+        for (int s = 2; s < 16; s += 4) c.drum[(size_t) s][2].vel.store (80);
+        c.drum[14][2].vel.store (70); c.drum[14][2].sub.store (3);
+        c.drum[6][8].vel.store (90); c.drum[6][8].mte.store (50);
+        c.drum[15][9].vel.store (80); c.drum[15][9].cond.store (1);
+        for (int s : { 0, 3, 6, 10, 13 }) c.drum[(size_t) s][0].vel.store (100);
     }
-    findDisplay (*ed)->onTrackClicked (0);
-
-    // SEQ sur la batterie : kick sur 1 5 9 13
-    click (*ed, "SEQ");
-    for (int s : { 0, 4, 8, 12 }) pads[(size_t) s]->onPress (s, {});
-    // render audio un peu pour avancer
     juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
     UiEvent play; play.kind = UiEvent::Play; proc.getEngine().push (play);
-    for (int i = 0; i < 40; ++i) proc.processBlock (buf, midi);
-    snap (*ed, "2_seq_drum");
+    for (int i = 0; i < 60; ++i) proc.processBlock (buf, midi);
+    snap (*ed, "1_sequence_drum");
 
-    // SHIFT + SOUND : KIT EDIT
-    click (*ed, "SHIFT"); click (*ed, "SOUND");
-    findDisplay (*ed)->onTabClicked (1);
-    snap (*ed, "3_kit_edit");
-    click (*ed, "EXIT");
-
-    // piste 2 (TONE), SHIFT + SOUND : TONE EDIT
-    click (*ed, "2");
-    click (*ed, "SHIFT"); click (*ed, "SOUND");
-    findDisplay (*ed)->onTabClicked (3);
-    snap (*ed, "4_tone_edit");
-    findDisplay (*ed)->onTabClicked (18);
-    snap (*ed, "4b_library");
-    findDisplay (*ed)->onTabClicked (4);
-    snap (*ed, "4c_fm");
-    click (*ed, "EXIT");
-
-    // NOTE mode sur la piste 2
-    click (*ed, "NOTE");
-    click (*ed, "FILTER");
-    snap (*ed, "5_note_tone");
-
-    // SEQ + STEP EDIT
-    click (*ed, "SEQ");
-    pads[2]->onPress (2, {});
-    click (*ed, "SHIFT"); pads[2]->onPress (2, {});
-    snap (*ed, "6_step_edit");
-    click (*ed, "EXIT");
-
-    // CLIP
-    click (*ed, "CLIP");
-    snap (*ed, "7_clip");
-    click (*ed, "MULTI FX");
-    click (*ed, "SHIFT"); click (*ed, "MULTI FX");
-    snap (*ed, "8_fx_edit");
-    click (*ed, "EXIT");
-    click (*ed, "FX");
-    click (*ed, "SHIFT"); click (*ed, "MOD");
-    findDisplay (*ed)->onTabClicked (1);
-    snap (*ed, "9_motion");
-    click (*ed, "EXIT");
-
-    // SCATTER
-    click (*ed, "SCATTER");
-    pads[4]->onPress (4, {});
-    snap (*ed, "10_scatter");
-    click (*ed, "SCATTER");
-
-    // NOTE SETTING : CHORD + ARP
-    click (*ed, "SHIFT"); click (*ed, "NOTE");
-    findDisplay (*ed)->onTabClicked (2);
-    snap (*ed, "11_note_arp");
-    click (*ed, "EXIT");
-
-    // SCENES : CLIP deux fois, memorise la scene 1
-    click (*ed, "SEQ"); click (*ed, "CLIP"); click (*ed, "CLIP");
-    click (*ed, "SHIFT"); pads[0]->onPress (0, {});
-    snap (*ed, "12_scene");
-
-    // LOOPER sur la piste 4
-    proc.getProject().tracks[3].type.store (mcr7::Choices::TrackLooper);
-    click (*ed, "4");
-    click (*ed, "SHIFT"); click (*ed, "SOUND");
-    snap (*ed, "13_looper");
-    click (*ed, "EXIT");
-
-    // SLICE : une boucle de bruit rythme, decoupee vers la piste 2
+    // ---- un pas choisi (fleches), puis un LOCK
+    key (*ed, juce::KeyPress::rightKey);
+    for (int i = 0; i < 6; ++i) key (*ed, juce::KeyPress::rightKey);   // pas 7
+    for (int i = 0; i < 8; ++i) key (*ed, juce::KeyPress::downKey);    // pad 9 (kick)
+    snap (*ed, "2_pas_choisi");
     {
-        auto smp = std::make_unique<mcr7::SampleData>();
-        smp->buffer.setSize (2, 96000);
-        for (int i = 0; i < 96000; ++i) for (int ch = 0; ch < 2; ++ch)
-            smp->buffer.setSample (ch, i, (i % 6000) < 600 ? 0.5f * (float) std::sin (i * 0.05) : 0.0f);
-        smp->sampleRate = 48000.0;
-        smp->name = "TESTLOOP";
-        auto& pj = proc.getProject();
-        pj.tracks[3].clips[0].loop.store (pj.adoptLoop (std::move (smp)));
-        pj.tracks[3].clips[0].settings.set (mcr7::clipDefs, mcr7::ClipP::LoopBars, 1);
-        click (*ed, "SHIFT"); click (*ed, "SOUND");
-        findDisplay (*ed)->onTabClicked (1);
-        findDisplay (*ed)->onRowClicked (0);
-        findDisplay (*ed)->onRowClicked (0);   // deuxieme clic = ENTER
-        std::printf ("slice : piste 1 type=%d kit=%s sample1=%s step0=%d step15=%d\n",
-                     pj.tracks[0].type.load(), pj.tracks[0].kitName.toRawUTF8(),
-                     pj.tracks[0].insts[1].firstSample() != nullptr ? pj.tracks[0].insts[1].firstSample()->name.toRawUTF8() : "-",
-                     (int) pj.tracks[0].clips[0].drum[0][0].vel.load(), (int) pj.tracks[0].clips[0].drum[15][15].vel.load());
-        snap (*ed, "14_slice");
-        click (*ed, "EXIT");
+        // LOCK du Drive du kick sur le pas 7 (le moteur doit le prendre, puis revenir)
+        auto& lane = pj.tracks[0].clips[0].motion[0];
+        lane.clear(); lane.param.store (DrumP::Drive); lane.inst.store (8); lane.lock.store (true); lane.kind.store (Motion::DrumInst);
+        lane.v[6].store (90);
+        snap (*ed, "3_lock");
     }
 
-    // PROJECT : MASTER EQ
-    click (*ed, "PROJECT");
-    findDisplay (*ed)->onTabClicked (2);
-    snap (*ed, "15_master");
-    click (*ed, "EXIT");
+    // ---- piste 2 : piano roll
+    key (*ed, '2');
+    {
+        auto& c = pj.tracks[1].clips[0];
+        const int notes[] = { 48, 48, 51, 48, 55, 48, 53, 51 };
+        for (int i = 0; i < 8; ++i)
+        {
+            auto& st = c.tone[(size_t) (i * 2)];
+            st.clear();
+            st.note[0].store ((int8_t) notes[i]);
+            st.vel[0].store ((uint8_t) (80 + i * 5));
+            st.len[0].store ((uint8_t) (i == 4 ? 12 : 4));
+        }
+        c.tone[6].prob.store (60);
+        c.tone[10].sub.store (3);
+        c.tone[14].slide.store (1);
+    }
+    for (int i = 0; i < 60; ++i) proc.processBlock (buf, midi);
+    key (*ed, juce::KeyPress::rightKey);
+    snap (*ed, "4_sequence_tone");
 
-    click (*ed, "ECRAN 2");
-    click (*ed, "SHIFT"); click (*ed, "SOUND");
-    snap (*ed, "16_ecran2");
-    click (*ed, "EXIT");
-    click (*ed, "ECRAN 2");
+    // ---- MIXER, FICHIERS, SON, menus
+    scr->onNavClicked (2);
+    snap (*ed, "5_mixer");
+    scr->onNavClicked (4);
+    snap (*ed, "6_fichiers");
+    {
+        // ecoute : le son change tout de suite, changer de page sans ENTER remet l'original, 2e clic garde
+        auto& tone = pj.tracks[1].tone;
+        const juce::String before = tone.name;
+        scr->onBankClicked (1);
+        scr->onItemClicked (2);
+        const juce::String heard = tone.name;
+        scr->onNavClicked (0);
+        const juce::String back = tone.name;
+        scr->onNavClicked (4);
+        scr->onItemClicked (4);
+        scr->onItemClicked (4);
+        const juce::String kept = tone.name;
+        scr->onNavClicked (0);
+        const bool okA = heard != before && back == before && kept != before && tone.name == kept;
+        std::printf ("ecoute : entendu %s, retour %s, garde %s -> %s\n", heard.toRawUTF8(), back.toRawUTF8(), kept.toRawUTF8(), okA ? "OK" : "ECHEC");
+    }
+    scr->onNavClicked (1);
+    snap (*ed, "7_son_tone");
+    key (*ed, '1');
+    scr->onNavClicked (1);
+    snap (*ed, "8_son_kit");
+    scr->onNavClicked (8);
+    snap (*ed, "9_effets");
+    scr->onNavClicked (3);
+    snap (*ed, "10_scenes");
+    scr->onNavClicked (11);
+    snap (*ed, "11_projet");
+    scr->onNavClicked (0);
+
+    // ---- EDITION : copier la ligne du kick, decaler, annuler
+    {
+        key (*ed, 'C', juce::ModifierKeys::commandModifier);
+        auto& c = pj.tracks[0].clips[0];
+        const int before0 = c.drum[0][8].vel.load();
+        if (auto* b = findButton (*ed, "DECALER >")) b->onClick ({});
+        const int after1 = c.drum[1][8].vel.load();
+        key (*ed, 'Z', juce::ModifierKeys::commandModifier);
+        const int back0 = c.drum[0][8].vel.load();
+        std::printf ("edition : decaler pas1=%d -> pas2=%d, annuler -> pas1=%d : %s\n", before0, after1, back0,
+                     (before0 > 0 && after1 == before0 && back0 == before0) ? "OK" : "ECHEC");
+    }
+    if (auto* b = findButton (*ed, "SCENES")) b->onClick ({});
+    snap (*ed, "12_pads_scenes");
     ed.reset();
     return 0;
 }

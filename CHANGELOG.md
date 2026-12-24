@@ -1,5 +1,22 @@
 # Journal des versions
 
+## v0.14.0 — 2026-12-24
+La machine devient RMC7 : nouvelle facade pensee pour la souris, sequenceur developpe.
+- Habit commun des machines ANKS Labs (PROTEON, MODULAR) : noir, rouge, ambre, logo ANKS LABS | RMC7, barre du haut
+  (STOP, PLAY, REC, BPM, TAP, scene, master, ANNULER / REFAIRE, OUVRIR / SAUVER).
+- Plus de SHIFT ni de petits sous-boutons. Pistes a gauche (type au clic droit, S / M, clips), grand ecran au centre,
+  PAS CHOISI a droite, EDITION / SON / PADS en bas, ligne d'aide qui explique ce qui est sous la souris.
+- Onglet SEQUENCE : grille batterie (une ligne par pad) et piano roll pour les synthes et le sampler ; clic = poser,
+  clic droit = effacer, glisser = peindre / gommer / allonger, velocites a la souris, pages jusqu'a 128 pas, longueur.
+- Reglages par pas : probabilite, conditions (FILL, !FILL, 1ER, !1ER, A:B), decalage, roulement (x2 a x4), glisse,
+  et pour la batterie PITCH, DECAY et GAIN par pas. Bouton FILL.
+- LOCKS : C1-C4 ne changent que le pas choisi ; le son reprend son reglage au pas suivant.
+- EDITION : copier, coller, effacer, vider, decaler, inverser, doubler sur un pas, une ligne, un clip ou une scene ;
+  Ctrl+Z / Ctrl+Y (64 fois), Ctrl+C / Ctrl+V, Suppr.
+- GENERER : euclidien, hasard, accidents, velocites, probabilites, roulements, conditions, decalages.
+- Onglets MIXER (faders, vumetres, muet, effet general), SCENES, FICHIERS (ecoute, GARDER).
+- Nom RMC7 : RMC7.vst3, RMC7.exe, dossier Documents/RMC7, projets .rmc7 (les .mcr7 s'ouvrent toujours).
+
 ## v0.13.0 — 2026-12-09
 Croix de navigation et ecoute des sons.
 - Les boutons VALUE + / - sont remplaces par une croix de 4 fleches (CURSOR) au-dessus d'ENTER.

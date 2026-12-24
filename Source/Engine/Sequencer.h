@@ -57,6 +57,7 @@ namespace mcr7
         std::array<std::atomic<int>, kNumTracks> lastNote;      // derniere note jouee (pour SEQ)
         std::array<std::atomic<int>, kNumTracks> selectedInst;  // instrument choisi (DRUM)
         std::array<std::atomic<float>, kNumTracks> meter;       // niveau de sortie par piste
+        std::atomic<bool> fill { false };                       // bouton FILL tenu (conditions FILL / !FILL)
 
         // ---- piste LOOPER : enregistrement d'une boucle
         enum LoopState { LoopIdle, LoopArmed, LoopRecording, LoopDone };
@@ -107,7 +108,12 @@ namespace mcr7
         void recordNoteOff (int track, int note, double ppq);
         void dispatch (const Ev& e);
         bool wasJustRecorded (int track, long long k, int value);
-        void applyMotion (int track, const Clip& clip, int step);
+        void applyMotion (int track, const Clip& clip, int step, bool motionOn);
+        std::array<long long, kNumTracks> loopK0;              // premier pas joue depuis PLAY (boucles des conditions)
+        long long loopOf (int track, const Clip& clip, long long k);
+        int  readParam (int track, int kind, int prm, int inst) const;
+        void writeParam (int track, int kind, int prm, int inst, int v);
+        void releaseLocks();
         int  stepIndex (const Clip& clip, long long k) const;
         void renderLoopers (double p0, double spq, int n);
         void setCurrentClip (int track, int clip);   // avec Sound Src CLIP : echange le son
