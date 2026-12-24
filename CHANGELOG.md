@@ -1,5 +1,21 @@
 # Journal des versions
 
+## v0.14.1 — 2026-12-24
+Interface refaite : tout le son sur une page, 8 potards, controleur MIDI. Le moteur sonore, les sons et les projets ne changent pas.
+- 4 onglets au lieu de 12 : SEQUENCE, SON, MIXER, FICHIERS. Les anciens menus en liste ont disparu.
+- SON : oscillateur, hauteur, filtre, 3 enveloppes, LFO, voix et effet sur une seule page ; filtre, enveloppes, LFO a pas
+  et debut / fin des samples se tirent a la souris. Valeurs en Hz et en ms. Pages equivalentes pour DRUM, SAMPLER et LOOPER.
+- 8 potards K1-K8 au lieu de 4 : ils prennent les reglages du bloc sur lequel on clique.
+- Controleur MIDI : clic droit sur un potard, un fader, un bouton, un clip, une scene > assigner. Apprentissage de K1-K8 en
+  tournant les 8 potards, reglage tout fait pour l'Akai MIDImix, potards sans fin, reprise sans saut de valeur,
+  pads (canal 10) sur la batterie. Garde dans Documents/RMC7/controleur.xml, marche fenetre fermee.
+- MIXER complet : pan, envois, scatter, compresseur, SOLO et MUTE par piste ; effet general, reverb, delay, compresseur et EQ master.
+- LOCKS et mouvements sur tous les reglages du son (y compris les partiels et le SAMPLER), plus seulement C1-C4.
+  Dessiner un mouvement : clic droit sur le potard.
+- Bande de jeu : clavier de 3 octaves, 16 pads en une rangee ou SCATTER ; arpege et accord a cote.
+- Clips et scenes toujours visibles a gauche. REC a l'arret = ecriture pas a pas.
+- Corrige : tourner un reglage pendant qu'un LOCK joue ne perd plus le geste.
+
 ## v0.14.0 — 2026-12-24
 La machine devient RMC7 : nouvelle facade pensee pour la souris, sequenceur developpe.
 - Habit commun des machines ANKS Labs (PROTEON, MODULAR) : noir, rouge, ambre, logo ANKS LABS | RMC7, barre du haut

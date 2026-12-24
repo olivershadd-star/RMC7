@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(MCR7 VERSION 0.14.0 LANGUAGES C CXX)
+project(MCR7 VERSION 0.14.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -47,6 +47,7 @@ target_sources(MCR7 PRIVATE
     Source/Core/Project.cpp
     Source/Core/Presets.cpp
     Source/Core/DrumSynth.cpp
+    Source/Core/Control.cpp
     Source/Engine/SamplerEngine.cpp
     Source/Engine/ToneEngine.cpp
     Source/Engine/DrumEngine.cpp
@@ -57,10 +58,11 @@ target_sources(MCR7 PRIVATE
     Source/Engine/Sequencer.cpp
     Source/PluginProcessor.cpp
     Source/UI/LookAndFeel.cpp
-    Source/UI/MenuSystem.cpp
-    Source/UI/Display.cpp
-    Source/UI/Panel.cpp
+    Source/UI/Widgets.cpp
+    Source/UI/Pages.cpp
     Source/UI/PluginEditor.cpp
+    Source/UI/EditorFiles.cpp
+    Source/UI/EditorSequence.cpp
     Source/UI/Workspace.cpp)
 
 target_include_directories(MCR7 PRIVATE Source)
@@ -92,7 +94,8 @@ if(MCR7_BUILD_TESTS)
         Source/Core/Project.cpp
         Source/Core/Presets.cpp
         Source/Core/DrumSynth.cpp
-    Source/Engine/SamplerEngine.cpp
+        Source/Core/Control.cpp
+        Source/Engine/SamplerEngine.cpp
         Source/Engine/ToneEngine.cpp
         Source/Engine/DrumEngine.cpp
         Source/Engine/GlobalFx.cpp
@@ -104,17 +107,17 @@ if(MCR7_BUILD_TESTS)
     target_compile_definitions(MCR7RenderTest PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 MCR7_VERSION_STRING="${PROJECT_VERSION}")
     target_link_libraries(MCR7RenderTest PRIVATE
-        juce::juce_audio_basics juce::juce_audio_formats juce::juce_data_structures juce::juce_dsp
+        juce::juce_audio_basics juce::juce_audio_formats juce::juce_data_structures juce::juce_dsp juce::juce_events
         juce::juce_recommended_config_flags)
 
     juce_add_console_app(MCR7Snapshot PRODUCT_NAME "MCR7Snapshot")
     target_sources(MCR7Snapshot PRIVATE
         Tests/Snapshot.cpp
-        Source/Core/Params.cpp Source/Core/Project.cpp Source/Core/Presets.cpp Source/Core/DrumSynth.cpp
-    Source/Engine/SamplerEngine.cpp
+        Source/Core/Params.cpp Source/Core/Project.cpp Source/Core/Presets.cpp Source/Core/DrumSynth.cpp Source/Core/Control.cpp
+        Source/Engine/SamplerEngine.cpp
         Source/Engine/ToneEngine.cpp Source/Engine/DrumEngine.cpp Source/Engine/GlobalFx.cpp Source/Engine/Mfx.cpp Source/Engine/Scatter.cpp Source/DSP/Wavetables.cpp Source/Engine/Sequencer.cpp
         Source/PluginProcessor.cpp
-        Source/UI/LookAndFeel.cpp Source/UI/MenuSystem.cpp Source/UI/Display.cpp Source/UI/Panel.cpp Source/UI/PluginEditor.cpp Source/UI/Workspace.cpp)
+        Source/UI/LookAndFeel.cpp Source/UI/Widgets.cpp Source/UI/Pages.cpp Source/UI/PluginEditor.cpp Source/UI/EditorFiles.cpp Source/UI/EditorSequence.cpp Source/UI/Workspace.cpp)
     target_include_directories(MCR7Snapshot PRIVATE Source)
     target_compile_definitions(MCR7Snapshot PRIVATE
         JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Build_Standalone=0 MCR7_VERSION_STRING="${PROJECT_VERSION}")

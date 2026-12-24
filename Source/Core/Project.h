@@ -110,7 +110,7 @@ namespace mcr7
     namespace Motion
     {
         // cible d'une ligne de MOTION
-        enum Kind { None, ToneCommon, TrackMix, DrumInst, ToneMfx, KitMfx };
+        enum Kind { None, ToneCommon, TrackMix, DrumInst, ToneMfx, KitMfx, Partial, SamplerP };   // Partial : inst = numero du partiel
         constexpr int16_t kEmpty = -32768;
     }
 

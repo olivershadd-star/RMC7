@@ -74,7 +74,8 @@ namespace mcr7
     MotionLane* Clip::findOrCreateLane (int kind, int param, int inst) noexcept
     {
         for (auto& l : motion)
-            if (l.kind.load() == kind && l.param.load() == param && (kind != Motion::DrumInst || l.inst.load() == inst))
+            if (! l.lock.load() && l.kind.load() == kind && l.param.load() == param
+                && ((kind != Motion::DrumInst && kind != Motion::Partial) || l.inst.load() == inst))
                 return &l;
         for (auto& l : motion)
             if (l.kind.load() == Motion::None)
@@ -434,7 +435,7 @@ namespace mcr7
                 lane.param.store ((int) mv.getProperty ("param", 0));
                 lane.inst.store ((int) mv.getProperty ("inst", 0));
                 lane.lock.store ((bool) mv.getProperty ("lock", false));
-                lane.kind.store (juce::jlimit (0, (int) Motion::KitMfx, (int) mv.getProperty ("kind", 0)));
+                lane.kind.store (juce::jlimit (0, (int) Motion::SamplerP, (int) mv.getProperty ("kind", 0)));
             }
         }
 

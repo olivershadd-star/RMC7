@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Engine/Sequencer.h"
+#include "Core/Control.h"
 
 class MCR7Processor : public juce::AudioProcessor
 {
@@ -36,6 +37,8 @@ public:
     // ---- utilise par l'interface
     mcr7::Project& getProject() { return *project; }
     mcr7::MachineEngine& getEngine() { return *engine; }
+    mcr7::ControlSurface& getControl() { return *control; }
+    static juce::File workFolder();          // Documents/RMC7
     bool hostIsPlaying() const { return hostPlaying.load(); }
     bool hasHostTransport() const { return hostTransport.load(); }
 
@@ -45,6 +48,7 @@ public:
 private:
     std::unique_ptr<mcr7::Project> project;
     std::unique_ptr<mcr7::MachineEngine> engine;
+    std::unique_ptr<mcr7::ControlSurface> control;
     std::atomic<bool> hostPlaying { false }, hostTransport { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MCR7Processor)

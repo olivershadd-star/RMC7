@@ -8,21 +8,8 @@ namespace mcr7::ui
         juce::String noteLabel (int n) { return n < 0 ? juce::String ("---") : juce::MidiMessage::getMidiNoteName (n, true, true, 4); }
         bool blackKey (int n) { const int k = n % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
 
-        void box (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, juce::Colour edge)
-        {
-            g.setColour (fill);
-            g.fillRoundedRectangle (r, 2.0f);
-            g.setColour (edge);
-            g.drawRoundedRectangle (r.reduced (0.5f), 2.0f, 1.0f);
-        }
-
-        void smallButton (juce::Graphics& g, juce::Rectangle<int> b, const juce::String& text, bool on, bool enabled = true)
-        {
-            box (g, b.toFloat(), on ? Colours::accent : Colours::buttonOff, on ? Colours::accent : Colours::buttonEdge);
-            g.setColour (! enabled ? Colours::textFaint : on ? juce::Colours::white : Colours::text);
-            g.setFont (panelFont (11.0f, true));
-            g.drawFittedText (text, b.reduced (3, 0), juce::Justification::centred, 1, 0.6f);
-        }
+        void box (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, juce::Colour edge) { drawBox (g, r, fill, edge, 2.0f); }
+        void smallButton (juce::Graphics& g, juce::Rectangle<int> b, const juce::String& text, bool on) { drawSmallButton (g, b, text, on, true, 11.0f); }
     }
 
     // ===================================================================== SeqGrid
@@ -86,7 +73,7 @@ namespace mcr7::ui
             g.setColour (Colours::textDim);
             g.setFont (panelFont (16.0f, true));
             g.drawFittedText ("PISTE LOOPER : elle joue une boucle audio, pas de pas a programmer.\n"
-                              "REC enregistre une boucle ; FICHIERS charge un WAV ; menu CLIP regle sa longueur.",
+                              "Onglet SON : enregistrer, charger ou decouper la boucle de ce clip.",
                               getLocalBounds().reduced (40), juce::Justification::centred, 3);
             return;
         }
@@ -314,9 +301,6 @@ namespace mcr7::ui
             g.drawText (juce::String (L), f.removeFromLeft (40), juce::Justification::centred);
             auto plus = f.removeFromLeft (28).reduced (2, 1);
             smallButton (g, plus, "+", false); footBtns.push_back ({ 2, plus });
-            f.removeFromLeft (10);
-            auto rng = f.removeFromLeft (90).reduced (2, 1);
-            smallButton (g, rng, "DEBUT/FIN", false); footBtns.push_back ({ 3, rng });
             if (! drum)
             {
                 f.removeFromLeft (10);
@@ -350,7 +334,6 @@ namespace mcr7::ui
                 ed.popup ("LONGUEUR", juce::String (L) + " PAS", 700);
                 break;
             }
-            case 3: ed.openStepRange(); break;
             case 4: ed.rollBase = juce::jmax (0, ed.rollBase - 12); break;
             case 5: ed.rollBase = juce::jmin (127 - kRows + 1, ed.rollBase + 12); break;
             default: break;
@@ -442,7 +425,6 @@ namespace mcr7::ui
                 }
                 else
                     ed.gridNote = pitchOfRow (row);
-                ed.bindKnobs();
                 ed.bindStepKnobs();
                 repaint();
                 return;
@@ -527,7 +509,6 @@ namespace mcr7::ui
                 auditionInst = 1000 + pitch;
             }
         }
-        ed.bindKnobs();
         ed.bindStepKnobs();
         repaint();
     }
@@ -614,15 +595,13 @@ namespace mcr7::ui
         g.fillRect (r.getX(), r.getY() + 1.0f, 5.0f, r.getHeight() - 2.0f);
 
         auto in = getLocalBounds().reduced (12, 6).withTrimmedRight (32);
-        const int type = tr.type.load();
-        const char* tn = type == Choices::TrackDrum ? "DRUM" : type == Choices::TrackLooper ? "LOOPER" : type == Choices::TrackSampler ? "SAMPLER" : "TONE";
+        const auto tn = ed.typeName (t);
         g.setColour (Colours::textDim);
         g.setFont (panelFont (11.0f, true));
         const int q = tr.queuedClip.load();
         juce::String clipTxt = q == -2 ? "STOP >" : q >= 0 ? "> CLIP " + juce::String (q + 1) : (tr.running.load() ? "CLIP " + juce::String (tr.currentClip.load() + 1) : "ARRETEE");
         g.drawFittedText (juce::String (t + 1).paddedLeft ('0', 2) + " . " + tn + "   " + clipTxt, in.removeFromTop (14), juce::Justification::centredLeft, 1, 0.6f);
-        juce::String sound = type == Choices::TrackDrum ? tr.kitName : type == Choices::TrackSampler ? tr.smpName
-                           : type == Choices::TrackLooper ? juce::String ("BOUCLE") : tr.tone.name;
+        const auto sound = ed.soundName (t);
         g.setColour (Colours::text);
         g.setFont (panelFont (17.0f, true));
         g.drawFittedText (sound, in.removeFromTop (24), juce::Justification::centredLeft, 1, 0.6f);
@@ -649,19 +628,17 @@ namespace mcr7::ui
 
     void TrackStrip::mouseDown (const juce::MouseEvent& e)
     {
-        if (sBox.contains (e.getPosition())) { ed.toggleSolo (t); return; }
-        if (mBox.contains (e.getPosition())) { ed.toggleMute (t); return; }
+        if (sBox.contains (e.getPosition())) { ed.control.toggleSolo (t); return; }
+        if (mBox.contains (e.getPosition())) { ed.control.toggleMute (t); return; }
         ed.selectTrack (t);
         if (e.mods.isPopupMenu()) ed.showTrackTypeMenu (t);
-        ed.refreshBrowser();
-        ed.repaintScreens();
         if (auto* p = getParentComponent()) p->repaint();
     }
 
     // ===================================================================== ClipGrid
     juce::Rectangle<int> ClipGrid::cell (int i) const
     {
-        auto r = getLocalBounds().withTrimmedTop (20);
+        auto r = getLocalBounds().withTrimmedTop (18);
         const float w = (float) r.getWidth() / 8.0f, h = (float) r.getHeight() / 2.0f;
         return juce::Rectangle<float> ((float) r.getX() + (float) (i % 8) * w + 2.0f, (float) r.getY() + (float) (i / 8) * h + 2.0f, w - 4.0f, h - 4.0f).toNearestInt();
     }
@@ -690,21 +667,112 @@ namespace mcr7::ui
         }
     }
 
+    void ClipGrid::menu (int i)
+    {
+        const int t = ed.selTrack();
+        const juce::String id = "act.clip." + juce::String (i);
+        juce::PopupMenu pm;
+        pm.addSectionHeader ("CLIP " + juce::String (i + 1));
+        pm.addItem (1, "Recopier ici le clip en cours", ed.track (t).currentClip.load() != i);
+        pm.addItem (2, "Vider ce clip");
+        pm.addSeparator();
+        pm.addItem (3, "Assigner au controleur...");
+        pm.addItem (4, "Oublier la commande", ed.control.mappingFor (id) != nullptr);
+        auto* e = &ed;
+        pm.showMenuAsync ({}, [e, t, i, id] (int r)
+        {
+            auto& tr = e->track (t);
+            if (r == 1) { tr.clips[(size_t) i].copyFrom (e->currentClip (t)); e->popup ("CLIP " + juce::String (i + 1), "recopie du clip " + juce::String (tr.currentClip.load() + 1)); }
+            else if (r == 2) { if (tr.currentClip.load() == i) e->pushUndo (t); tr.clips[(size_t) i].clear(); e->popup ("CLIP " + juce::String (i + 1), "vide"); }
+            else if (r == 3) e->control.beginLearn (id);
+            else if (r == 4) e->control.forget (id);
+        });
+    }
+
     void ClipGrid::mouseDown (const juce::MouseEvent& e)
     {
         for (int i = 0; i < kClipsPerTrack; ++i)
             if (cell (i).contains (e.getPosition()))
             {
-                if (e.mods.isPopupMenu())
-                {
-                    // clic droit : choisir le clip pour l'editer, sans changer ce qui joue
-                    UiEvent ev; ev.kind = UiEvent::QueueClip; ev.track = (int8_t) ed.selTrack(); ev.a = (int16_t) i;
-                    ed.engine.push (ev);
-                }
-                else ed.launchClip (ed.selTrack(), i);
+                if (e.mods.isPopupMenu()) menu (i);
+                else ed.control.launchClip (ed.selTrack(), i);
                 repaint();
                 return;
             }
+    }
+
+    // ===================================================================== SceneGrid
+    juce::Rectangle<int> SceneGrid::cell (int i) const
+    {
+        auto r = getLocalBounds().withTrimmedTop (18);
+        const float w = (float) r.getWidth() / 8.0f, h = (float) r.getHeight() / 2.0f;
+        return juce::Rectangle<float> ((float) r.getX() + (float) (i % 8) * w + 2.0f, (float) r.getY() + (float) (i / 8) * h + 2.0f, w - 4.0f, h - 4.0f).toNearestInt();
+    }
+
+    void SceneGrid::paint (juce::Graphics& g)
+    {
+        g.setColour (Colours::textDim);
+        g.setFont (panelFont (11.0f, true));
+        g.drawText ("SCENES", getLocalBounds().removeFromTop (18), juce::Justification::centredLeft);
+        for (int i = 0; i < kNumScenes; ++i)
+        {
+            const auto& sc = ed.project.scenes[(size_t) i];
+            const bool cur = ed.project.currentScene.load() == i, used = sc.used.load();
+            auto b = cell (i);
+            box (g, b.toFloat(), cur && used ? Colours::gold : used ? juce::Colour (0xff54451f) : Colours::buttonOff, cur ? Colours::gold : Colours::buttonEdge);
+            g.setColour (cur && used ? juce::Colour (0xff111111) : used ? Colours::text : Colours::textFaint);
+            g.setFont (panelFont (11.0f, true));
+            g.drawText (juce::String (i + 1), b, juce::Justification::centred);
+        }
+    }
+
+    void SceneGrid::menu (int i)
+    {
+        auto& sc = ed.project.scenes[(size_t) i];
+        juce::PopupMenu pm;
+        pm.addSectionHeader ("SCENE " + juce::String (i + 1));
+        pm.addItem (1, "Memoriser ici ce qui joue");
+        pm.addItem (2, "Effacer la scene", sc.used.load());
+        juce::PopupMenu bars;
+        for (int b : { 1, 2, 4, 8, 16, 32, 64 }) bars.addItem (100 + b, juce::String (b) + (b > 1 ? " mesures" : " mesure"), true, sc.bars.load() == b);
+        pm.addSubMenu ("Duree dans l'enchainement", bars, sc.used.load());
+        pm.addSeparator();
+        const juce::String id = "act.scene." + juce::String (i);
+        pm.addItem (3, "Assigner au controleur...");
+        pm.addItem (4, "Oublier la commande", ed.control.mappingFor (id) != nullptr);
+        auto* e = &ed;
+        pm.showMenuAsync ({}, [e, i, id] (int r)
+        {
+            auto& s2 = e->project.scenes[(size_t) i];
+            if (r == 1) { e->project.storeScene (i); e->popup ("SCENE " + juce::String (i + 1), "memorisee"); }
+            else if (r == 2) { s2.clear(); if (e->project.currentScene.load() == i) e->project.currentScene.store (-1); }
+            else if (r == 3) e->control.beginLearn (id);
+            else if (r == 4) e->control.forget (id);
+            else if (r >= 100) s2.bars.store ((int8_t) (r - 100));
+        });
+    }
+
+    void SceneGrid::mouseDown (const juce::MouseEvent& e)
+    {
+        for (int i = 0; i < kNumScenes; ++i)
+        {
+            if (! cell (i).contains (e.getPosition())) continue;
+            if (e.mods.isPopupMenu()) { menu (i); return; }
+            if (! ed.project.scenes[(size_t) i].used.load())
+            {
+                // case vide : on y range l'etat actuel des pistes
+                ed.project.storeScene (i);
+                ed.project.currentScene.store (i);
+                ed.popup ("SCENE " + juce::String (i + 1), "memorisee ici", 1200);
+            }
+            else
+            {
+                ed.control.action ("act.scene." + juce::String (i), true);
+                ed.popup ("SCENE " + juce::String (i + 1), ed.engine.playing.load() ? "a la mesure suivante" : "rappelee", 900);
+            }
+            repaint();
+            return;
+        }
     }
 
     // ===================================================================== LockList
@@ -712,9 +780,6 @@ namespace mcr7::ui
     {
         removeAreas.clear();
         auto r = getLocalBounds();
-        g.setColour (Colours::textDim);
-        g.setFont (panelFont (11.0f, true));
-        g.drawText ("LOCKS SUR CE PAS", r.removeFromTop (18), juce::Justification::centredLeft);
         const int t = ed.selTrack();
         if (ed.gridStep < 0 || ed.isLooper (t))
         {
@@ -749,6 +814,9 @@ namespace mcr7::ui
                     val = formatParam (ti.params[prm], v);
                     break;
                 }
+                case Motion::Partial:    name = "PARTIEL " + juce::String (inst + 1) + " . " + partialDefs[prm].name;
+                                         val = inst == ed.control.selPartial.load() ? ed.control.format ({ ParamRef::Part, prm }, v) : formatParam (partialDefs[prm], v); break;
+                case Motion::SamplerP:   name = samplerDefs[prm].name; val = ed.control.format ({ ParamRef::Smp, prm }, v); break;
                 default: break;
             }
             auto row = r.removeFromTop (26);
@@ -770,7 +838,7 @@ namespace mcr7::ui
         {
             g.setColour (Colours::textFaint);
             g.setFont (panelFont (11.5f));
-            g.drawFittedText ("Aucun. Allume LOCKS, puis tourne un potard C1-C4 : il ne vaudra que pour ce pas.",
+            g.drawFittedText ("Aucun. Allume LOCKS, puis tourne n'importe quel potard : il ne vaudra que pour ce pas.",
                               r, juce::Justification::topLeft, 3);
         }
     }
@@ -786,88 +854,6 @@ namespace mcr7::ui
                 repaint();
                 return;
             }
-    }
-
-    // ===================================================================== MixerView
-    juce::Rectangle<int> MixerView::column (int t) const
-    {
-        auto r = getLocalBounds().reduced (14, 10);
-        r.removeFromRight (230);
-        const int w = r.getWidth() / kNumTracks;
-        return juce::Rectangle<int> (r.getX() + t * w, r.getY(), w - 8, r.getHeight());
-    }
-
-    void MixerView::resized()
-    {
-        for (int t = 0; t < kNumTracks; ++t)
-        {
-            auto c = column (t);
-            ed.faders[(size_t) t].setBounds (c.getX() + 10, c.getY() + 64, 50, c.getHeight() - 110);
-        }
-        auto right = getLocalBounds().reduced (14, 10).removeFromRight (220);
-        ed.btnMfx.setBounds (right.getX() + 10, right.getY() + 40, 200, 34);
-        ed.fxPrm.setBounds (right.getX() + 10, right.getY() + 90, 95, 120);
-        ed.fxDepth.setBounds (right.getX() + 115, right.getY() + 90, 95, 120);
-    }
-
-    void MixerView::paint (juce::Graphics& g)
-    {
-        for (int t = 0; t < kNumTracks; ++t)
-        {
-            auto c = column (t);
-            auto& tr = ed.track (t);
-            box (g, c.toFloat(), t == ed.selTrack() ? juce::Colour (0xff2a1418) : Colours::panelLight, t == ed.selTrack() ? Colours::accent : Colours::panelEdge);
-            g.setColour (Colours::track (t));
-            g.fillRect (c.getX() + 1, c.getY() + 1, c.getWidth() - 2, 4);
-            g.setColour (Colours::text);
-            g.setFont (panelFont (15.0f, true));
-            g.drawText (juce::String (t + 1).paddedLeft ('0', 2), c.getX(), c.getY() + 10, c.getWidth(), 18, juce::Justification::centred);
-            const int type = tr.type.load();
-            g.setColour (Colours::textDim);
-            g.setFont (panelFont (11.0f, true));
-            juce::String sound = type == Choices::TrackDrum ? tr.kitName : type == Choices::TrackSampler ? tr.smpName : type == Choices::TrackLooper ? juce::String ("LOOPER") : tr.tone.name;
-            g.drawFittedText (sound, c.getX() + 4, c.getY() + 30, c.getWidth() - 8, 16, juce::Justification::centred, 1, 0.6f);
-
-            // vumetre a cote du fader
-            auto mr = juce::Rectangle<float> ((float) c.getX() + 68.0f, (float) c.getY() + 64.0f, 10.0f, (float) c.getHeight() - 110.0f);
-            g.setColour (Colours::panelEdge);
-            g.fillRect (mr);
-            const float lv = juce::jlimit (0.0f, 1.0f, ed.engine.meter[(size_t) t].load() * 1.6f);
-            g.setColour (lv > 0.95f ? Colours::accent : Colours::gold);
-            g.fillRect (mr.withTop (mr.getBottom() - mr.getHeight() * lv));
-
-            g.setColour (Colours::text);
-            g.setFont (panelFont (13.0f, true));
-            g.drawText (juce::String (tr.mix.get (TrackP::Level)), c.getX(), c.getBottom() - 42, c.getWidth(), 16, juce::Justification::centred);
-            const bool muted = ! tr.running.load();
-            auto mb = juce::Rectangle<int> (c.getCentreX() - 26, c.getBottom() - 22, 52, 18);
-            box (g, mb.toFloat(), muted ? Colours::gold : Colours::buttonOff, Colours::buttonEdge);
-            g.setColour (muted ? juce::Colour (0xff111111) : Colours::text);
-            g.setFont (panelFont (11.0f, true));
-            g.drawText (muted ? "MUET" : "M", mb, juce::Justification::centred);
-        }
-        auto right = getLocalBounds().reduced (14, 10).removeFromRight (220);
-        box (g, right.toFloat(), Colours::panelLight, Colours::panelEdge);
-        g.setColour (Colours::accent);
-        g.fillRect (right.getX() + 10, right.getY() + 12, 3, 16);
-        g.setColour (Colours::text);
-        g.setFont (panelFont (15.0f, true));
-        g.drawText ("EFFET GENERAL", right.getX() + 20, right.getY() + 10, 190, 20, juce::Justification::centredLeft);
-        g.setColour (Colours::textDim);
-        g.setFont (panelFont (11.5f));
-        g.drawFittedText (juce::String ("Effet : ") + Mfx::info (ed.project.globalMfx.type.load()).name + "\nMenu EFFETS pour le choisir.",
-                          right.getX() + 12, right.getY() + 220, 196, 40, juce::Justification::topLeft, 3);
-    }
-
-    void MixerView::mouseDown (const juce::MouseEvent& e)
-    {
-        for (int t = 0; t < kNumTracks; ++t)
-        {
-            auto c = column (t);
-            auto mb = juce::Rectangle<int> (c.getCentreX() - 26, c.getBottom() - 22, 52, 18);
-            if (mb.contains (e.getPosition())) { ed.toggleMute (t); repaint(); return; }
-            if (c.contains (e.getPosition())) { ed.selectTrack (t); repaint(); return; }
-        }
     }
 
     // ===================================================================== BpmBox
@@ -887,7 +873,7 @@ namespace mcr7::ui
 
     void BpmBox::mouseDown (const juce::MouseEvent&) { startBpm = ed.project.global.get (GlobalP::Bpm); }
     void BpmBox::mouseDrag (const juce::MouseEvent& e) { setBpm (startBpm - e.getDistanceFromDragStartY() / 3); }
-    void BpmBox::mouseDoubleClick (const juce::MouseEvent&) { ed.openTempo(); }
+    void BpmBox::mouseDoubleClick (const juce::MouseEvent&) { ed.control.tapTempo(); }
     void BpmBox::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
     {
         wheelAcc += w.deltaY * 10.0f;

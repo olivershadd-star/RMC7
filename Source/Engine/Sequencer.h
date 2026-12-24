@@ -59,6 +59,8 @@ namespace mcr7
         std::array<std::atomic<float>, kNumTracks> meter;       // niveau de sortie par piste
         std::atomic<bool> fill { false };                       // bouton FILL tenu (conditions FILL / !FILL)
 
+        std::atomic<int>  drumChannel { 10 };                   // canal MIDI (1-16) qui joue toujours la piste 1 (pads du controleur), 0 = non
+
         // ---- piste LOOPER : enregistrement d'une boucle
         enum LoopState { LoopIdle, LoopArmed, LoopRecording, LoopDone };
         std::atomic<int>   loopState { LoopIdle };

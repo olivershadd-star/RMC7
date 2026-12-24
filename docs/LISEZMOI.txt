@@ -15,12 +15,19 @@ Si Windows affiche "Windows a protege votre ordinateur" :
 Informations complementaires > Executer quand meme.
 
 AIDE RAPIDE
-- Espace : lecture / arret. Touches 1 a 6 : choisir la piste.
+- Espace : lecture / arret. Touches 1 a 6 : piste. F1 a F4 : onglets.
 - Onglet SEQUENCE : clic = poser un pas ou une note, clic droit = effacer.
-- Le pas choisi se regle a droite (probabilite, condition, roulement...).
-- Ctrl+Z : annuler. Ctrl+C / Ctrl+V : copier / coller.
+- Onglet SON : tout le son sur une page. Clique sur un bloc, les 8 potards
+  K1 a K8 prennent ses reglages. Les courbes se tirent a la souris.
+- Onglet FICHIERS : clic = ecouter, GARDER ou Entree = prendre le son.
 - La ligne en bas de la fenetre explique ce qui est sous la souris.
 - Tes fichiers sont dans Documents/RMC7.
+
+CONTROLEUR MIDI (MPK Mini, MIDImix...)
+- Bouton CONTROLEUR > APPRENDRE LES 8 POTARDS, puis tourne tes 8 potards
+  un par un. MIDImix : bouton REGLAGE TOUT FAIT.
+- Clic droit sur n'importe quel potard, fader ou bouton pour l'assigner.
+- Dans Ableton, la piste de la RMC7 doit etre armee (ou Monitor sur In).
 
 Mode d'emploi complet et nouvelles versions :
 la page GitHub du projet (bouton Telecharger).

@@ -3,7 +3,7 @@
 #include "PluginEditor.h"
 
 // Elements de l'atelier du RMC7 (v0.14) : grille du sequenceur, bandes de pistes,
-// clips, liste des LOCKS du pas, mixer, tempo.
+// clips, scenes, liste des LOCKS du pas, tempo.
 
 namespace mcr7::ui
 {
@@ -70,6 +70,7 @@ namespace mcr7::ui
     private:
         MCR7Editor& ed;
         juce::Rectangle<int> cell (int i) const;
+        void menu (int clip);
     };
 
     // ------------------------------------------------------------------ LOCKS du pas choisi
@@ -84,17 +85,17 @@ namespace mcr7::ui
         std::vector<std::pair<int, juce::Rectangle<int>>> removeAreas;   // indice de la ligne de MOTION
     };
 
-    // ------------------------------------------------------------------ MIXER (dans le grand ecran)
-    class MixerView : public juce::Component
+    // ------------------------------------------------------------------ les 16 scenes
+    class SceneGrid : public juce::Component, public juce::SettableTooltipClient
     {
     public:
-        explicit MixerView (MCR7Editor& e) : ed (e) {}
+        explicit SceneGrid (MCR7Editor& e) : ed (e) {}
         void paint (juce::Graphics&) override;
-        void resized() override;
         void mouseDown (const juce::MouseEvent&) override;
     private:
         MCR7Editor& ed;
-        juce::Rectangle<int> column (int t) const;
+        juce::Rectangle<int> cell (int i) const;
+        void menu (int scene);
     };
 
     // ------------------------------------------------------------------ tempo (glisser, molette, double-clic)

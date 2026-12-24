@@ -874,6 +874,9 @@ namespace mcr7
                                             ? tr.insts[(size_t) inst].p.get (prm) : 0;
             case Motion::ToneMfx:    return tr.tone.mfx.get (prm);
             case Motion::KitMfx:     return tr.kitMfx.get (prm);
+            case Motion::Partial:    return juce::isPositiveAndBelow (prm, (int) PartialP::Count) && juce::isPositiveAndBelow (inst, kNumPartials)
+                                            ? tr.tone.getP (inst, prm) : 0;
+            case Motion::SamplerP:   return juce::isPositiveAndBelow (prm, (int) SamplerP::Count) ? tr.smp.get (prm) : 0;
             default:                 return 0;
         }
     }
@@ -895,6 +898,12 @@ namespace mcr7
                 break;
             case Motion::ToneMfx: Mfx::setParam (tr.tone.mfx, prm, v); break;
             case Motion::KitMfx:  Mfx::setParam (tr.kitMfx, prm, v); break;
+            case Motion::Partial:
+                if (juce::isPositiveAndBelow (prm, (int) PartialP::Count) && juce::isPositiveAndBelow (inst, kNumPartials)) tr.tone.setP (inst, prm, v);
+                break;
+            case Motion::SamplerP:
+                if (juce::isPositiveAndBelow (prm, (int) SamplerP::Count)) tr.smp.set (samplerDefs, prm, v);
+                break;
             default: break;
         }
     }
@@ -1011,16 +1020,23 @@ namespace mcr7
             const int s = juce::jlimit (0, n - 1, meta.samplePosition);
             const double ppqAt = p0 + s / spq;
 
+            // les pads du controleur (canal 10) jouent la batterie, meme quand une piste de synthe est choisie
+            const bool toDrum = ! selDrum && m.isNoteOnOrOff() && m.getChannel() == drumChannel.load()
+                             && project.tracks[0].type.load() == Choices::TrackDrum;
+            const int  dest = toDrum ? 0 : sel;
+            const bool isDrum = toDrum || selDrum;
+
             if (m.isNoteOn())
             {
-                const int note = selDrum ? m.getNoteNumber() - 36 : m.getNoteNumber();
-                liveNoteOn (sel, note, m.getVelocity(), ppqAt, s);
+                const int note = isDrum ? m.getNoteNumber() - 36 : m.getNoteNumber();
+                if (! isDrum || juce::isPositiveAndBelow (note, kDrumInsts))
+                    liveNoteOn (dest, note, m.getVelocity(), ppqAt, s);
             }
             else if (m.isNoteOff())
             {
-                const int note = selDrum ? m.getNoteNumber() - 36 : m.getNoteNumber();
-                if (! selDrum || juce::isPositiveAndBelow (note, kDrumInsts))
-                    liveNoteOff (sel, note, ppqAt, s);
+                const int note = isDrum ? m.getNoteNumber() - 36 : m.getNoteNumber();
+                if (! isDrum || juce::isPositiveAndBelow (note, kDrumInsts))
+                    liveNoteOff (dest, note, ppqAt, s);
             }
             else if (m.isPitchWheel())
                 tones[(size_t) sel].pitchBend ((float) (m.getPitchWheelValue() - 8192) / 8192.0f);

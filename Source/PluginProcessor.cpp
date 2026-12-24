@@ -7,6 +7,25 @@ MCR7Processor::MCR7Processor()
 {
     project = std::make_unique<mcr7::Project>();
     engine  = std::make_unique<mcr7::MachineEngine> (*project);
+    control = std::make_unique<mcr7::ControlSurface> (*project, *engine);
+    control->file = workFolder().getChildFile ("controleur.xml");
+    control->load();
+}
+
+juce::File MCR7Processor::workFolder()
+{
+    // Documents/RMC7 (on y recopie l'ancien Documents/MCR7 la premiere fois)
+    const auto docs = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    auto dir = docs.getChildFile ("RMC7");
+    static bool checked = false;
+    if (! checked)
+    {
+        checked = true;
+        const auto old = docs.getChildFile ("MCR7");
+        if (! dir.exists() && old.isDirectory()) old.copyDirectoryTo (dir);
+    }
+    dir.createDirectory();
+    return dir;
 }
 
 void MCR7Processor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -60,6 +79,7 @@ void MCR7Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
                                   buffer.getNumSamples());
     }
 
+    control->filterMidi (midi);          // commandes assignees au controleur
     engine->process (buffer, midi, host);
     midi.clear();
 }
